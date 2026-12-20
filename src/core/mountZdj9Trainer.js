@@ -3,20 +3,26 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { createBenchScene, CAMERA_PRESETS } from './createBenchScene.js';
 import { createTestPointOverlay } from './testPointOverlay.js';
 import { SCENARIOS, getScenarioById } from '../scenarios/index.js';
+import { MAINTENANCE_SCENARIOS } from '../data/maintenanceData.js';
 import { createCurveChartCanvas } from '../components/curveChartCanvas.js';
 import { createCockpitUI } from '../components/cockpitUI.js';
+import { createMaintenanceUI } from '../components/maintenanceUI.js';
 import { createTutorPanel } from '../components/tutorPanel.js';
 import { createEvaluationSheet } from '../components/evaluationSheet.js';
 import { createVirtual287CMeter } from '../components/virtual287CMeter.js';
 import { createAssessmentEngine } from '../services/assessmentEngine.js';
+import { createMaintenanceEngine } from '../services/maintenanceEngine.js';
 import { createTutorAdapter } from '../services/tutorAdapter.js';
+import { playBoltTapSound, playMeterBeep } from '../services/soundEffects.js';
 
 /**
- * Embeddable entry point for Open ZDJ9 3D Trainer (internal-locking ZDJ9, 6.5s cycle).
+ * Dual-mode embeddable entry point for Open ZDJ9 3D Trainer:
+ * 1) Curve Fault Diagnosis Mode (6.5s T1-T6 curve + 287C + feeler + 4 scenarios)
+ * 2) Routine Maintenance Mode (XB cable box + bolts + 2/4mm gauge + hand crank + 5 tools)
  */
 export function mountZdj9Trainer(container, options = {}) {
   const title = options.title || 'Open ZDJ9 3D Trainer';
-  const subtitle = options.subtitle || '内锁闭电动转辙机三维拆解 · 6.5s T1–T6 曲线联动 · 287C 虚拟仪表实训';
+  const subtitle = options.subtitle || '内锁闭转辙机三维拆解 · 曲线诊断 & 日常检修双模式实训平台';
   const orgLabel = options.orgLabel || 'Open ZDJ9 3D Trainer · 开源信号仿真教学平台';
   const reportHeader = options.reportHeader || 'ZDJ9 信号道岔排故实训考核评定表';
 
@@ -30,6 +36,12 @@ export function mountZdj9Trainer(container, options = {}) {
             <div class="trn-brand-sub">${subtitle}</div>
           </div>
         </div>
+
+        <div class="trn-app-mode-switch" role="tablist" aria-label="切换实训模式">
+          <button type="button" class="trn-app-mode-btn is-active" id="trn-switch-diagnosis" data-app-mode="diagnosis">📈 曲线诊断模式</button>
+          <button type="button" class="trn-app-mode-btn" id="trn-switch-maintenance" data-app-mode="maintenance">🛠️ 日常检修模式</button>
+        </div>
+
         <div class="trn-topbar-meta">
           <span class="trn-pill-tag trn-pill-cyan" id="trn-pos-pill">当前位姿：定位(D)</span>
           <span class="trn-pill-tag trn-pill-ok" id="trn-signal-pill">信号状态：定位绿灯表示</span>
@@ -63,18 +75,17 @@ export function mountZdj9Trainer(container, options = {}) {
   const printRoot = container.querySelector('#print-report-root');
   const posPill = container.querySelector('#trn-pos-pill');
   const signalPill = container.querySelector('#trn-signal-pill');
+  const btnModeDiag = container.querySelector('#trn-switch-diagnosis');
+  const btnModeMaint = container.querySelector('#trn-switch-maintenance');
 
-  // Three.js core setup
+  // Three.js setup
   const scene = new THREE.Scene();
   const rectInit = viewportEl.getBoundingClientRect();
-  const widthInit = Math.max(320, rectInit.width || 800);
-  const heightInit = Math.max(240, rectInit.height || 480);
-
-  const camera = new THREE.PerspectiveCamera(44, widthInit / heightInit, 0.05, 60);
+  const camera = new THREE.PerspectiveCamera(44, Math.max(320, rectInit.width || 800) / Math.max(240, rectInit.height || 480), 0.05, 60);
   camera.position.set(...CAMERA_PRESETS.overview.pos);
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  renderer.setSize(widthInit, heightInit);
+  renderer.setSize(Math.max(320, rectInit.width || 800), Math.max(240, rectInit.height || 480));
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -95,21 +106,34 @@ export function mountZdj9Trainer(container, options = {}) {
   const bench = createBenchScene(scene);
   const zdj9 = bench.zdj9;
   const assessment = createAssessmentEngine();
+  const maintEngine = createMaintenanceEngine();
   const tutorAdapter = createTutorAdapter({ tutorApiUrl: options.tutorApiUrl });
   const evalSheet = createEvaluationSheet(evalDialog, printRoot, {
     reportHeader,
     orgLabel,
-    onRetry: () => loadScenario(activeScenario.scenarioId)
+    onRetry: () => {
+      if (appMode === 'maintenance') loadMaintenanceScenario(activeMaintScenario.id);
+      else loadScenario(activeScenario.scenarioId);
+    }
   });
 
+  // Shared state
+  let appMode = 'diagnosis'; // 'diagnosis' | 'maintenance'
   let activeScenario = SCENARIOS[0];
+  let activeMaintScenario = MAINTENANCE_SCENARIOS[0];
   let activeMode = 'teach';
-  let activeTool = 'inspect'; // 'inspect' | 'feeler_gauge' | 'meter_287c'
-  let powerState = 'live'; // 'live' | 'off'
+  let activeTool = 'inspect';
+  let activeMaintTool = 'feeler';
+  let powerState = 'live';
   let lastMeterPointId = null;
   let isPlaying = false;
   let cyclePos = 0.0;
   let disposed = false;
+
+  // Hand crank animation state
+  let crankInserted = false;
+  let crankSpinAnim = { active: false, phase: 0, targetReboundDeg: 14 };
+  let gaugeBlockMode = 'none'; // 'none' | '2mm' | '4mm'
 
   const camTargetPos = new THREE.Vector3(...CAMERA_PRESETS.overview.pos);
   const camTargetLook = new THREE.Vector3(...CAMERA_PRESETS.overview.target);
@@ -130,7 +154,7 @@ export function mountZdj9Trainer(container, options = {}) {
       posPill.textContent = '当前位姿：搬动中 (D → F)';
       posPill.className = 'trn-pill-tag trn-pill-warn';
     } else if (pos > 0.90) {
-      const isFaultPos = activeScenario.twinState?.faultPosition === 'reverse';
+      const isFaultPos = appMode === 'diagnosis' && activeScenario.twinState?.faultPosition === 'reverse';
       posPill.textContent = isFaultPos ? '当前位姿：反位(F · 故障位)' : '当前位姿：反位(F)';
       posPill.className = isFaultPos ? 'trn-pill-tag trn-pill-danger' : 'trn-pill-tag trn-pill-cyan';
     } else {
@@ -159,10 +183,15 @@ export function mountZdj9Trainer(container, options = {}) {
       updateSignalPill('alarm_flash');
       return;
     }
+    if (appMode === 'maintenance' && gaugeBlockMode === '4mm') {
+      bench.setSignalAspect('alarm_flash');
+      updateSignalPill('alarm_flash');
+      return;
+    }
     if (moving) {
       bench.setSignalAspect('moving_yellow');
       updateSignalPill('moving_yellow');
-    } else if (pos >= 0.92) {
+    } else if (appMode === 'diagnosis' && pos >= 0.92) {
       const endAsp = activeScenario.twinState.signalAspectAtEnd || 'green';
       bench.setSignalAspect(endAsp);
       updateSignalPill(endAsp);
@@ -172,7 +201,7 @@ export function mountZdj9Trainer(container, options = {}) {
     }
   };
 
-  // Virtual 287C digital multimeter
+  // Virtual 287C digital multimeter (shared across both modes)
   const meter = createVirtual287CMeter(viewportEl, {
     onRangeChange: () => {
       if (lastMeterPointId) refreshMeterReading(lastMeterPointId, false);
@@ -180,62 +209,58 @@ export function mountZdj9Trainer(container, options = {}) {
   });
 
   const refreshMeterReading = (pointId, logCheck = true) => {
-    const tpSpec = activeScenario.testPoints?.[pointId];
+    const isMaint = appMode === 'maintenance';
+    const tpSpec = isMaint && pointId === 'CABLE_BOX_XB'
+      ? activeMaintScenario.cableBox
+      : activeScenario.testPoints?.[pointId];
     if (!tpSpec || !tpSpec.readings) return;
 
     lastMeterPointId = pointId;
     const range = meter.getRange();
     const isLive = powerState === 'live';
-    const isResistanceRange = range === 'ohm' || range === 'cont' || range === 'diode';
+    const isResRange = range === 'ohm' || range === 'cont' || range === 'diode';
 
     if (range === 'off') {
       meter.setReading({
         pointTag: tpSpec.label,
         value: 'OFF',
-        hint: '请先旋转/点击 287C 档位开关选择 V~ / V⎓ / Ω / 🔊 / →|+',
+        hint: '请先选择 V~ / V⎓ / Ω / 🔊 / →|+ 档位',
         status: 'warn'
       });
       return;
     }
 
-    // Safety red line: measuring Ohm / Continuity / Diode while energized
-    if (isLive && isResistanceRange) {
-      const rl = assessment.triggerRedLine('WRONG_METER_RANGE', '带电状态下禁止使用 287C 电阻/通断/二极管档测量');
-      cockpit.showRedLine(`${rl.message}${rl.penalty > 0 ? `（扣 ${rl.penalty} 分）` : ''}`);
+    if (isLive && isResRange) {
+      if (isMaint) {
+        const rl = maintEngine.triggerRedLine('WRONG_METER_RANGE', '带电状态下禁止使用 287C 电阻/通断/二极管档测量');
+        maintUI.showRedLine(`${rl.message}${rl.penalty > 0 ? `（扣 ${rl.penalty} 分）` : ''}`);
+      } else {
+        const rl = assessment.triggerRedLine('WRONG_METER_RANGE', '带电状态下禁止使用 287C 电阻/通断/二极管档测量');
+        cockpit.showRedLine(`${rl.message}${rl.penalty > 0 ? `（扣 ${rl.penalty} 分）` : ''}`);
+      }
       meter.setReading({
         pointTag: '档位保护告警',
         value: 'ERR!',
-        hint: '带电禁测 Ω/通断/二极管！请先点击左侧【遮断断电】再测量',
+        hint: '带电禁测 Ω/通断/二极管！请先切换【遮断断电】后再测量',
         status: 'abnormal'
       });
       return;
     }
 
-    // Special live-moving rule for AC 380V start power
-    if (tpSpec.liveMovingOnly380 && (range === 'v_ac' || range === 'v_dc')) {
+    if (!isMaint && tpSpec.liveMovingOnly380 && (range === 'v_ac' || range === 'v_dc')) {
       const isThrowing = isPlaying || (cyclePos >= 0.03 && cyclePos <= 0.88);
       if (!isLive) {
-        meter.setReading({
-          pointTag: tpSpec.label,
-          value: '0.0 V',
-          hint: '当前遮断器已断电，无三相启动电源',
-          status: 'warn'
-        });
+        meter.setReading({ pointTag: tpSpec.label, value: '0.0 V', hint: '遮断器已断电，无三相启动电', status: 'warn' });
       } else if (range === 'v_ac' && !isThrowing) {
         meter.setReading({
           pointTag: tpSpec.label,
           value: '0.2 V AC',
-          hint: '道岔静止无 380V 启动电！请点击【▶ 操岔】在 6.5s 搬动过程中实时测量（或拖动曲线至 T1–T5 段）',
+          hint: '静止无 380V 启动电！请点击【▶ 操岔】在 6.5s 搬动中实时测量（或拖动曲线至 T1–T5 段）',
           status: 'warn'
         });
       } else {
         const rd = tpSpec.readings[range];
-        meter.setReading({
-          pointTag: `${tpSpec.label}（${isThrowing ? '搬动中' : '静止'}）`,
-          value: rd.value,
-          hint: rd.hint,
-          status: rd.status
-        });
+        meter.setReading({ pointTag: `${tpSpec.label}（${isThrowing ? '搬动中' : '静止'}）`, value: rd.value, hint: rd.hint, status: rd.status });
       }
       if (logCheck) {
         assessment.record('check_test_point', `287C[${range}] 测量 ${pointId}`, { pointId });
@@ -244,12 +269,11 @@ export function mountZdj9Trainer(container, options = {}) {
       return;
     }
 
-    // Power-off handling for voltage measurements on indication terminals
     if (!isLive && (range === 'v_ac' || range === 'v_dc')) {
       meter.setReading({
         pointTag: tpSpec.label,
         value: range === 'v_ac' ? '0.0 V AC' : '0.0 V DC',
-        hint: '遮断器已断电，如需测电压请恢复【带电运行】',
+        hint: '遮断器已断电，测电压请恢复【带电运行】',
         status: 'warn'
       });
       return;
@@ -257,59 +281,322 @@ export function mountZdj9Trainer(container, options = {}) {
 
     const rd = tpSpec.readings[range];
     if (!rd) return;
-    meter.setReading({
-      pointTag: tpSpec.label,
-      value: rd.value,
-      hint: rd.hint,
-      status: rd.status
-    });
+    if (range === 'cont' && String(rd.value).includes('导通') && !String(rd.value).includes('不蜂鸣')) {
+      playMeterBeep();
+    }
+    meter.setReading({ pointTag: tpSpec.label, value: rd.value, hint: rd.hint, status: rd.status });
+
     if (logCheck) {
-      assessment.record('check_test_point', `287C[${range}] 测量 ${pointId} → ${rd.value}`, { pointId });
+      if (isMaint) {
+        if (pointId === 'CABLE_BOX_XB') {
+          maintEngine.getState().cableBoxMeasured = true;
+          maintEngine.record('measure_cable_box', `287C[${range}] 测电缆盒 → ${rd.value}`);
+          syncMaintSteps();
+        }
+      } else {
+        assessment.record('check_test_point', `287C[${range}] 测量 ${pointId} → ${rd.value}`, { pointId });
+      }
       overlay.markChecked(pointId);
+    }
+  };
+
+  // Maintenance interaction handler
+  const handleMaintenancePointClick = (pointId) => {
+    const st = maintEngine.getState();
+    if (!st.safetyConfirmed) {
+      const rl = maintEngine.triggerRedLine('NO_SAFETY_CONFIRM', '未执行安全确认即触碰道岔、螺栓或电缆盒测点');
+      maintUI.showRedLine(`${rl.message}${rl.penalty > 0 ? `（扣 ${rl.penalty} 分）` : ''}`);
+      overlay.showActionCard({
+        kicker: '安全拦截',
+        title: '请先执行安全确认',
+        status: 'abnormal',
+        value: '未完成防护确认',
+        hint: '点击左侧「☐ 安全确认」后再开展现场检修与测量。'
+      });
+      syncMaintSteps();
+      return;
+    }
+
+    // 1) Trackside XB Cable Box
+    if (pointId === 'CABLE_BOX_XB') {
+      if (activeMaintTool === 'feeler' || activeMaintTool === 'hammer') {
+        const rl = maintEngine.triggerRedLine('WRONG_TOOL_SAFETY', '严禁使用金属塞尺或小手锤触碰电缆盒带电端子');
+        maintUI.showRedLine(`${rl.message}${rl.penalty > 0 ? `（扣 ${rl.penalty} 分）` : ''}`);
+        overlay.showActionCard({
+          kicker: '工具违章拦截',
+          title: '轨旁电缆盒(XB)',
+          status: 'abnormal',
+          value: '工具使用违章',
+          hint: '请切换至【287C 万用表】测量电缆盒端子电压！'
+        });
+        syncMaintSteps();
+        return;
+      }
+      bench.setCableBoxOpen(true);
+      maintUI.setCableLidActive(true);
+      st.cableBoxOpened = true;
+      maintEngine.record('open_cable_box', '打开轨旁电缆盒(XB)检查干燥清洁度');
+      flyToPreset('cable_box');
+      activeMaintTool = 'meter_287c';
+      maintUI.setToolActive('meter_287c');
+      overlay.setActiveTool('meter_287c');
+      overlay.hideProbe();
+      meter.show();
+      if (meter.getRange() === 'off') meter.setRange('v_ac');
+      refreshMeterReading('CABLE_BOX_XB', true);
+      syncMaintSteps();
+      return;
+    }
+
+    // 2) Mounting & Hanging Iron Bolts (small hammer tap)
+    if (pointId === 'BOLT_MOUNT_FOOT' || pointId === 'BOLT_HANGING_IRON') {
+      const boltSpec = activeMaintScenario.bolts[pointId];
+      const isLoose = boltSpec.loose && !st.tightenedHangingBolt;
+      playBoltTapSound(isLoose);
+      if (pointId === 'BOLT_HANGING_IRON') {
+        st.checkedHangingBolt = true;
+        bench.pulseHangingBolts();
+      } else {
+        st.checkedMountBolt = true;
+      }
+      maintEngine.record('hammer_check', `小手锤敲检 ${boltSpec.label}：${isLoose ? '闷哑松动' : '清脆紧固'}`);
+      overlay.markChecked(pointId);
+      overlay.showActionCard({
+        kicker: `小手锤敲检 · ${isLoose ? '声响闷哑/有颤音' : '声响清脆'}`,
+        title: boltSpec.label,
+        status: isLoose ? 'abnormal' : 'normal',
+        value: isLoose ? boltSpec.value : '敲击声清脆 · 紧固良好',
+        hint: isLoose ? boltSpec.hint : '防松双螺母与开口销状态完好。',
+        actionLabel: isLoose ? '🔧 复紧紧固螺栓并检查开口销' : '',
+        onAction: isLoose
+          ? () => {
+              st.tightenedHangingBolt = true;
+              playBoltTapSound(false);
+              maintEngine.record('tighten_bolt', '已复紧左前钢枕吊铁螺栓并核验开口销');
+              overlay.showActionCard({
+                kicker: '复紧完成 · 声响清脆',
+                title: boltSpec.label,
+                status: 'normal',
+                value: '隐患已闭环 · 吊铁螺栓紧固达标',
+                hint: '二次敲击声音清脆，防松螺母贴合严密。'
+              });
+              syncMaintSteps();
+            }
+          : null
+      });
+      syncMaintSteps();
+      return;
+    }
+
+    // 3) Rail close-fit length check (feeler gauge)
+    if (pointId === 'RAIL_FIT_CHECK') {
+      const rf = activeMaintScenario.railFit;
+      st.checkedRailFit = true;
+      maintEngine.record('check_rail_fit', `塞尺测密贴长度 → ${rf.lengthMm}mm`);
+      overlay.markChecked(pointId);
+      overlay.showActionCard({
+        kicker: '塞尺 · 尖轨密贴长度检查',
+        title: rf.label,
+        status: rf.status,
+        value: rf.value,
+        hint: rf.hint,
+        extraHtml: `
+          <div class="mnt-rebound-viz">
+            <div class="mnt-rebound-bar"><div class="mnt-rebound-fill is-ok" style="width:${Math.min(100, (rf.lengthMm / 320) * 100)}%"></div></div>
+            <div class="trn-feeler-ticks"><span>0mm</span><span>100</span><span>200(合格线)</span><span>300mm</span></div>
+          </div>
+        `
+      });
+      syncMaintSteps();
+      return;
+    }
+
+    // 4) Indication gap check
+    if (pointId === 'BP_GAP_CHECK') {
+      const gp = activeMaintScenario.gap;
+      st.checkedGap = true;
+      maintEngine.record('check_gap', `塞尺测表示缺口 → ${gp.value}`);
+      overlay.markChecked(pointId);
+      overlay.showProbeResult({
+        pointId,
+        label: gp.label,
+        toolUsed: 'feeler_gauge',
+        positionTag: '定位/反位复核',
+        gapSummary: { active: getCurrentPositionKey(), normalMm: gp.normalMm, reverseMm: gp.reverseMm, faultPos: null },
+        result: { status: gp.status, value: gp.value, hint: gp.hint }
+      });
+      syncMaintSteps();
+      return;
+    }
+
+    // 5) 2mm/4mm test point
+    if (pointId === 'GAUGE_24_POINT') {
+      const nextMode = !st.tested2mm ? '2mm' : '4mm';
+      runGaugeTest(nextMode);
+      return;
+    }
+
+    // 6) Hand crank port
+    if (pointId === 'HAND_CRANK_PORT') {
+      if (!crankInserted) handleCrankAction('insert');
+      else if (!st.crankTested) handleCrankAction('spin');
+      else handleCrankAction('remove');
+    }
+  };
+
+  const runGaugeTest = (mode) => {
+    const st = maintEngine.getState();
+    if (!st.safetyConfirmed) {
+      const rl = maintEngine.triggerRedLine('NO_SAFETY_CONFIRM', '未执行安全确认即进行 2/4mm 扳动试验');
+      maintUI.showRedLine(`${rl.message}${rl.penalty > 0 ? `（扣 ${rl.penalty} 分）` : ''}`);
+      syncMaintSteps();
+      return;
+    }
+    gaugeBlockMode = mode;
+    bench.setGaugeBlock(mode);
+    if (mode === 'none') {
+      maintUI.setGaugeStatus('已取出试验垫块，恢复正常工作状态');
+      applySignalForCycle(cyclePos, false);
+      return;
+    }
+    if (powerState !== 'live') {
+      maintUI.showRedLine('遮断器已断电，无法电动扳动试验！请先恢复【⚡ 带电运行】。');
+      return;
+    }
+    const spec = mode === '2mm' ? activeMaintScenario.gauge24.mm2 : activeMaintScenario.gauge24.mm4;
+    if (mode === '2mm') {
+      st.tested2mm = true;
+      cyclePos = 1.0;
+      bench.setCycleState(1.0, false, 1);
+      bench.setSignalAspect('green');
+      updateSignalPill('green');
+    } else {
+      st.tested4mm = true;
+      cyclePos = 0.78;
+      bench.setCycleState(0.78, false, 1);
+      bench.setSignalAspect('alarm_flash');
+      updateSignalPill('alarm_flash');
+    }
+    updatePosPill(cyclePos, false);
+    maintEngine.record('gauge_24_test', `${mode} 扳动试验：${spec.value}`);
+    maintUI.setGaugeStatus(spec.value);
+    overlay.markChecked('GAUGE_24_POINT');
+    overlay.showActionCard({
+      kicker: `2/4mm 锤 · ${mode} 试验`,
+      title: '尖轨密贴扳动试验',
+      status: spec.status,
+      value: spec.value,
+      hint: spec.hint
+    });
+    syncMaintSteps();
+  };
+
+  const handleCrankAction = (action) => {
+    const st = maintEngine.getState();
+    if (!st.safetyConfirmed) {
+      const rl = maintEngine.triggerRedLine('NO_SAFETY_CONFIRM', '未执行安全确认即操作手摇把');
+      maintUI.showRedLine(`${rl.message}${rl.penalty > 0 ? `（扣 ${rl.penalty} 分）` : ''}`);
+      syncMaintSteps();
+      return;
+    }
+    if (action === 'insert') {
+      if (powerState === 'live') {
+        const rl = maintEngine.triggerRedLine('CRANK_WITHOUT_CUTOFF', '未断开安全开关遮断器即强行插入手摇把！');
+        maintUI.showRedLine(`${rl.message}${rl.penalty > 0 ? `（扣 ${rl.penalty} 分）` : ''}`);
+        overlay.showActionCard({
+          kicker: '严重安全红线',
+          title: '禁止带电插手摇把',
+          status: 'abnormal',
+          value: '请先点击左侧【⚡ 带电运行】切换至【🔒 遮断断电】！',
+          hint: '手摇作业前必须可靠断开三相动作电源，防止转辙机突然动作伤人。'
+        });
+        syncMaintSteps();
+        return;
+      }
+      crankInserted = true;
+      st.crankInserted = true;
+      zdj9.setHandCrankState({ inserted: true, spinAngle: 0 });
+      flyToPreset('crank');
+      maintUI.setCrankStatus('手摇把已插入（已断电安全态），请点击「摇动测反弹」');
+      maintEngine.record('insert_crank', '断电确认后插入手摇把');
+      return;
+    }
+    if (action === 'spin') {
+      if (!crankInserted) {
+        maintUI.setCrankStatus('请先点击「插入摇把」');
+        return;
+      }
+      const cSpec = activeMaintScenario.crank;
+      crankSpinAnim = { active: true, phase: 0, targetReboundDeg: cSpec.reboundDeg };
+      st.crankTested = true;
+      maintEngine.record('crank_rebound_test', cSpec.value);
+      maintUI.setCrankStatus(cSpec.value);
+      overlay.markChecked('HAND_CRANK_PORT');
+      overlay.showActionCard({
+        kicker: `手摇把 · 终点回弹约 ${cSpec.reboundDeg}°`,
+        title: '手摇操岔与反弹手感检验',
+        status: cSpec.feel === 'tight' ? 'abnormal' : 'normal',
+        value: cSpec.value,
+        hint: cSpec.hint,
+        extraHtml: `
+          <div class="mnt-rebound-viz">
+            <div class="mnt-rebound-bar"><div class="mnt-rebound-fill ${cSpec.feel === 'tight' ? 'is-tight' : 'is-ok'}" style="width:${Math.min(100, (cSpec.reboundDeg / 60) * 100)}%"></div></div>
+            <div class="trn-feeler-ticks"><span>0°</span><span>15°(正常)</span><span>30°</span><span>45°+(偏紧)</span><span>60°</span></div>
+          </div>
+        `
+      });
+      syncMaintSteps();
+      return;
+    }
+    if (action === 'remove') {
+      crankInserted = false;
+      crankSpinAnim.active = false;
+      zdj9.setHandCrankState({ inserted: false, spinAngle: 0 });
+      gaugeBlockMode = 'none';
+      bench.setGaugeBlock('none');
+      powerState = 'live';
+      maintUI.setPowerState(true);
+      meter.setPowerState(true);
+      if (st.crankTested) st.crankRemovedAndRestored = true;
+      applySignalForCycle(cyclePos, false);
+      maintUI.setCrankStatus('已拔出摇把、恢复遮断器带电状态');
+      maintEngine.record('remove_crank_restore', '拔出手摇把并恢复遮断器供电');
+      syncMaintSteps();
     }
   };
 
   const overlay = createTestPointOverlay(overlayEl, {
     onSelectPart: (partId) => {
       zdj9.selectPart(partId);
-      cockpit.setSelectedPart(partId);
-      assessment.record('select_part', `查看部件：${partId}`);
+      if (appMode === 'diagnosis') {
+        cockpit.setSelectedPart(partId);
+        assessment.record('select_part', `查看部件：${partId}`);
+      }
     },
     onClickTestPoint: (pointId) => {
+      if (appMode === 'maintenance') {
+        handleMaintenancePointClick(pointId);
+        return;
+      }
+
       const tpSpec = activeScenario.testPoints?.[pointId];
       if (!tpSpec) return;
-
       const isElectricalPoint = pointId === 'SW_IND_CONTACT' || pointId === 'TERM_IND_X1_X3' || pointId === 'TERM_POWER_X1_X2';
 
-      // 1) Safety confirmation red line
       if (!assessment.isSafetyConfirmed()) {
         const rl = assessment.triggerRedLine('NO_POWER_CONFIRM', '未执行安全确认即触碰带电或运动机构部位');
         cockpit.showRedLine(`${rl.message}${rl.penalty > 0 ? `（扣 ${rl.penalty} 分）` : ''}`);
-        overlay.showProbeResult({
-          pointId,
-          label: '安全拦截',
-          toolUsed: activeTool,
-          result: '请先点击左侧「安全确认」后再进行测量操作。',
-          isError: true
-        });
+        overlay.showProbeResult({ pointId, label: '安全拦截', toolUsed: activeTool, result: '请先点击左侧「安全确认」后再进行测量操作。', isError: true });
         return;
       }
 
-      // 2) Wrong-tool red line (metal feeler gauge touching electrical terminals)
       if (activeTool === 'feeler_gauge' && isElectricalPoint) {
         const rl = assessment.triggerRedLine('WRONG_TOOL_SAFETY', '严禁使用金属塞尺触碰带电端子或接点');
         cockpit.showRedLine(`${rl.message}${rl.penalty > 0 ? `（扣 ${rl.penalty} 分）` : ''}`);
-        overlay.showProbeResult({
-          pointId,
-          label: '工具违章拦截',
-          toolUsed: activeTool,
-          result: '金属塞尺仅用于测量表示杆缺口，请切换至【287C 仪表】测量电气测点！',
-          isError: true
-        });
+        overlay.showProbeResult({ pointId, label: '工具违章拦截', toolUsed: activeTool, result: '金属塞尺仅用于测量表示杆缺口，请切换至【287C 仪表】测量电气测点！', isError: true });
         return;
       }
 
-      // 3) Indication gap measurement (distinguishes Normal vs Reverse!)
       if (pointId === 'BP_GAP_CHECK') {
         const posKey = getCurrentPositionKey();
         const posLabel = posKey === 'reverse' ? '反位(F)' : '定位(D)';
@@ -332,7 +619,6 @@ export function mountZdj9Trainer(container, options = {}) {
         return;
       }
 
-      // 4) Electrical point measured via virtual 287C multimeter
       if (isElectricalPoint) {
         overlay.hideProbe();
         meter.show();
@@ -345,31 +631,24 @@ export function mountZdj9Trainer(container, options = {}) {
         return;
       }
 
-      // 5) Visual inspection point (slide plate / internal adjusting rod)
       assessment.record('check_test_point', `目视排查 ${pointId} → ${tpSpec.value}`, { pointId });
       overlay.markChecked(pointId);
-      overlay.showProbeResult({
-        pointId,
-        label: tpSpec.label,
-        toolUsed: 'inspect',
-        result: tpSpec
-      });
+      overlay.showProbeResult({ pointId, label: tpSpec.label, toolUsed: 'inspect', result: tpSpec });
     }
   });
 
   const chart = createCurveChartCanvas(curveSlot, {
     onScrub: (ratio) => {
+      if (appMode !== 'diagnosis') return;
       isPlaying = false;
       cockpit.setPlaying(false);
       cyclePos = ratio;
       bench.setCycleState(cyclePos, false, 1);
       applySignalForCycle(cyclePos, false);
-      if (lastMeterPointId === 'TERM_POWER_X1_X2' && meter.isVisible()) {
-        refreshMeterReading('TERM_POWER_X1_X2', false);
-      }
+      if (lastMeterPointId === 'TERM_POWER_X1_X2' && meter.isVisible()) refreshMeterReading('TERM_POWER_X1_X2', false);
     },
     onInspect: (sample) => {
-      if (sample) {
+      if (appMode === 'diagnosis' && sample) {
         assessment.record('inspect_curve', `审阅曲线 ${sample.stageLabel} t=${sample.timeSec.toFixed(2)}s`);
       }
     }
@@ -378,12 +657,15 @@ export function mountZdj9Trainer(container, options = {}) {
   const tutor = createTutorPanel(tutorSlot, {
     onSaveApiUrl: (url) => tutorAdapter.setApiUrl(url),
     onAsk: async (question) => {
-      assessment.record('ask_tutor', `向导师提问：${question}`);
+      if (appMode === 'maintenance') maintEngine.record('ask_tutor', `向导师提问：${question}`);
+      else assessment.record('ask_tutor', `向导师提问：${question}`);
       return tutorAdapter.ask({
         scenario: activeScenario,
         flags: assessment.getFlags(),
-        trace: assessment.getTrace(),
+        trace: appMode === 'maintenance' ? maintEngine.getTrace() : assessment.getTrace(),
         mode: activeMode,
+        appMode,
+        maintSteps: appMode === 'maintenance' ? maintEngine.getStepStatus() : null,
         userQuestion: question
       });
     }
@@ -395,9 +677,7 @@ export function mountZdj9Trainer(container, options = {}) {
     onChangeMode: (mode) => {
       activeMode = mode;
       applyFaultHighlight();
-      tutor.appendSystem(mode === 'exam'
-        ? '已切换至【技能考核模式】：关闭故障高亮提示，导师仅提供最小合规提醒。'
-        : '已切换至【带徒教学模式】：启用苏格拉底式启发引导。');
+      tutor.appendSystem(mode === 'exam' ? '已切换至【技能考核模式】：关闭故障高亮提示。' : '已切换至【带徒教学模式】：启用苏格拉底式启发引导。');
     },
     onConfirmSafety: () => {
       assessment.record('confirm_safety', '完成安全防护确认');
@@ -409,74 +689,103 @@ export function mountZdj9Trainer(container, options = {}) {
       cockpit.setPowerState(isLive);
       meter.setPowerState(isLive);
       assessment.record('toggle_power', isLive ? '恢复遮断器带电运行' : '断开安全开关遮断器');
-      if (!isLive && isPlaying) {
-        isPlaying = false;
-        cockpit.setPlaying(false);
-      }
+      if (!isLive && isPlaying) { isPlaying = false; cockpit.setPlaying(false); }
       applySignalForCycle(cyclePos, isPlaying);
       if (lastMeterPointId && meter.isVisible()) refreshMeterReading(lastMeterPointId, false);
     },
     onSelectTool: (tool) => {
       activeTool = tool;
       overlay.setActiveTool(tool);
-      if (tool === 'meter_287c') meter.show();
-      else meter.hide();
+      if (tool === 'meter_287c') meter.show(); else meter.hide();
       assessment.record('select_tool', `切换工具：${tool}`);
     },
     onSetStructure: (mode) => {
       zdj9.setStructuralMode(mode);
-      if (mode === 'openLid' || mode === 'exploded') {
-        assessment.record('open_cover_visual_check', `切换结构视图：${mode}`);
-      }
-      if (mode === 'exploded') {
-        overlay.setShowPartLabels(true);
-        cockpit.setLabelsActive(true);
-        flyToPreset('exploded');
-      } else if (mode === 'openLid') {
-        flyToPreset('overview');
-      }
+      if (mode === 'openLid' || mode === 'exploded') assessment.record('open_cover_visual_check', `切换结构视图：${mode}`);
+      if (mode === 'exploded') { overlay.setShowPartLabels(true); cockpit.setLabelsActive(true); flyToPreset('exploded'); }
+      else if (mode === 'openLid') flyToPreset('overview');
     },
     onTogglePlay: () => {
-      if (powerState !== 'live') {
-        cockpit.showRedLine('遮断器已断电，无法电动操岔！请先切换回【⚡ 带电运行】。');
-        return;
-      }
-      if (isPlaying) {
-        isPlaying = false;
-      } else {
-        if (cyclePos >= 0.99) cyclePos = 0.0;
-        isPlaying = true;
-        assessment.record('play_switch', '启动 6.5s 搬动动作与 T1–T6 曲线同步回放');
-      }
+      if (powerState !== 'live') { cockpit.showRedLine('遮断器已断电，无法电动操岔！请先恢复【⚡ 带电运行】。'); return; }
+      if (isPlaying) isPlaying = false;
+      else { if (cyclePos >= 0.99) cyclePos = 0.0; isPlaying = true; assessment.record('play_switch', '启动 6.5s 搬动动作与 T1–T6 曲线同步回放'); }
       cockpit.setPlaying(isPlaying);
     },
-    onToggleXray: () => {
-      const next = zdj9.setXRayMode(!zdj9.isXRayMode());
-      cockpit.setXrayActive(next);
-      assessment.record('toggle_xray', next ? '开启壳体X光透视' : '关闭壳体X光透视');
-    },
-    onToggleBare: () => {
-      const next = zdj9.setBareLockMode(!zdj9.isBareLockMode());
-      cockpit.setBareActive(next);
-      assessment.record('toggle_bare_lock', next ? '开启内锁闭裸层' : '关闭内锁闭裸层');
-    },
-    onToggleLabels: () => {
-      const next = !overlay.isShowPartLabels();
-      overlay.setShowPartLabels(next);
-      cockpit.setLabelsActive(next);
-    },
-    onSetCameraPreset: (presetKey) => flyToPreset(presetKey),
+    onToggleXray: () => { const n = zdj9.setXRayMode(!zdj9.isXRayMode()); cockpit.setXrayActive(n); },
+    onToggleBare: () => { const n = zdj9.setBareLockMode(!zdj9.isBareLockMode()); cockpit.setBareActive(n); },
+    onToggleLabels: () => { const n = !overlay.isShowPartLabels(); overlay.setShowPartLabels(n); cockpit.setLabelsActive(n); },
+    onSetCameraPreset: (k) => flyToPreset(k),
     onSubmit: ({ diagnosisCode, remediationCodes }) => {
       isPlaying = false;
       cockpit.setPlaying(false);
       const result = assessment.evaluate({ diagnosisCode, remediationCodes, mode: activeMode });
-      const curvePng = chart.exportPngDataUrl();
-      evalSheet.open(result, curvePng);
+      evalSheet.open(result, chart.exportPngDataUrl(), reportHeader);
     }
   });
 
+  const maintUI = createMaintenanceUI(cockpitSlot, curveSlot, MAINTENANCE_SCENARIOS, {
+    onSelectScenario: (id) => loadMaintenanceScenario(id),
+    onConfirmSafety: () => {
+      maintEngine.getState().safetyConfirmed = true;
+      maintEngine.record('confirm_safety', '完成日常检修安全防护确认');
+      maintUI.setSafetyConfirmed(true);
+      syncMaintSteps();
+    },
+    onTogglePower: () => {
+      powerState = powerState === 'live' ? 'off' : 'live';
+      const isLive = powerState === 'live';
+      maintUI.setPowerState(isLive);
+      meter.setPowerState(isLive);
+      maintEngine.record('toggle_power', isLive ? '恢复遮断器带电运行' : '断开安全开关遮断器');
+      if (isLive && crankInserted) {
+        maintUI.showRedLine('提示：手摇把仍插在机内，请先拔出手摇把后再恢复带电！');
+      }
+      applySignalForCycle(cyclePos, false);
+      if (lastMeterPointId && meter.isVisible()) refreshMeterReading(lastMeterPointId, false);
+    },
+    onSelectTool: (tool) => {
+      activeMaintTool = tool;
+      overlay.setActiveTool(tool);
+      if (tool === 'meter_287c') meter.show(); else meter.hide();
+      maintEngine.record('select_tool', `切换检修工具：${tool}`);
+    },
+    onRunGaugeTest: (m) => runGaugeTest(m),
+    onCrankAction: (act) => handleCrankAction(act),
+    onToggleCableBox: () => {
+      const next = !bench.isCableBoxOpen();
+      bench.setCableBoxOpen(next);
+      maintUI.setCableLidActive(next);
+      if (next) {
+        maintEngine.getState().cableBoxOpened = true;
+        flyToPreset('cable_box');
+        syncMaintSteps();
+      }
+    },
+    onToggleMachineLid: () => {
+      const next = zdj9.getStructuralMode() === 'openLid' ? 'closed' : 'openLid';
+      zdj9.setStructuralMode(next);
+    },
+    onToggleLabels: () => {
+      const n = !overlay.isShowPartLabels();
+      overlay.setShowPartLabels(n);
+      maintUI.setLabelsActive(n);
+    },
+    onSetCamera: (k) => flyToPreset(k),
+    onSubmit: () => {
+      const result = maintEngine.evaluate();
+      evalSheet.open(result, null, 'ZDJ9 内锁闭道岔日常检修作业记录与评定表');
+    }
+  });
+
+  const diagCockpitEl = cockpitSlot.querySelector('.trn-cockpit:not(.mnt-cockpit)');
+  const diagCurveEl = curveSlot.querySelector('.trn-chart-wrap');
+
+  const syncMaintSteps = () => {
+    maintUI.updateSteps(maintEngine.getStepStatus(), maintEngine.getCompletionPercent());
+  };
+
   const applyFaultHighlight = () => {
-    if (activeMode === 'teach' && activeScenario.twinState?.faultComponentId) {
+    if (appMode === 'diagnosis' && activeMode === 'teach' && activeScenario.twinState?.faultComponentId) {
       zdj9.setFaultHighlight(activeScenario.twinState.faultComponentId);
     } else {
       zdj9.setFaultHighlight(null);
@@ -489,6 +798,11 @@ export function mountZdj9Trainer(container, options = {}) {
     cyclePos = 0.0;
     powerState = 'live';
     lastMeterPointId = null;
+    gaugeBlockMode = 'none';
+    bench.setGaugeBlock('none');
+    bench.setCableBoxOpen(false);
+    crankInserted = false;
+    zdj9.setHandCrankState({ inserted: false, spinAngle: 0 });
 
     cockpit.setPlaying(false);
     cockpit.setScenario(activeScenario);
@@ -499,6 +813,7 @@ export function mountZdj9Trainer(container, options = {}) {
     meter.setPowerState(true);
     meter.setRange('off');
     meter.hide();
+    overlay.setCustomModeHotspots(false);
     overlay.setActiveTool('inspect');
     overlay.setScenario(activeScenario);
     chart.setScenario(activeScenario);
@@ -523,21 +838,76 @@ export function mountZdj9Trainer(container, options = {}) {
     bench.setCycleState(0, false, 1);
     applySignalForCycle(0, false);
     flyToPreset('overview');
-
-    tutor.reset(`已加载剧本：${activeScenario.title}（${activeScenario.curveData.directionBadge} · ${activeScenario.curveData.outcomeBadge}）。请先观察 6.5s T1–T6 电流曲线，再区分定位/反位进行缺口与 287C 测量。`);
+    tutor.reset(`已加载曲线诊断剧本：${activeScenario.title}（${activeScenario.curveData.directionBadge} · ${activeScenario.curveData.outcomeBadge}）。请先观察或拖动 6.5s T1–T6 曲线。`);
   }
+
+  function loadMaintenanceScenario(id) {
+    activeMaintScenario = MAINTENANCE_SCENARIOS.find((s) => s.id === id) || MAINTENANCE_SCENARIOS[0];
+    isPlaying = false;
+    cyclePos = 0.0;
+    powerState = 'live';
+    lastMeterPointId = null;
+    gaugeBlockMode = 'none';
+    crankInserted = false;
+    crankSpinAnim.active = false;
+    zdj9.setHandCrankState({ inserted: false, spinAngle: 0 });
+    zdj9.setFaultHighlight(null);
+    zdj9.setTrailFaultMode(false);
+    zdj9.setXRayMode(false);
+    zdj9.setBareLockMode(false);
+    zdj9.setStructuralMode('openLid');
+    zdj9.setScenarioKinematics({ mode: 'normal', normalGapMm: activeMaintScenario.gap.normalMm, reverseGapMm: activeMaintScenario.gap.reverseMm, contactsEngaged: true });
+    bench.setGaugeBlock('none');
+    bench.setCableBoxOpen(false);
+    bench.setCycleState(0, false, 1);
+
+    maintEngine.reset(activeMaintScenario);
+    maintUI.setScenario(activeMaintScenario);
+    maintUI.setSafetyConfirmed(false);
+    maintUI.setPowerState(true);
+    maintUI.setToolActive('feeler');
+    maintUI.setCableLidActive(false);
+    maintUI.setGaugeStatus('未插入试验垫块（2mm 须锁闭有表示，4mm 须不锁闭无表示）');
+    maintUI.setCrankStatus('手摇前必须先断开遮断器（🔒 遮断断电）');
+    activeMaintTool = 'feeler';
+    meter.setPowerState(true);
+    meter.setRange('off');
+    meter.hide();
+    overlay.setCustomModeHotspots(true);
+    overlay.setActiveTool('feeler');
+    overlay.hideProbe();
+    syncMaintSteps();
+    applySignalForCycle(0, false);
+    flyToPreset('overview');
+    tutor.reset(`已进入【日常检修模式】：${activeMaintScenario.title}。请按底部 6 大工序依次使用塞尺、小手锤、2/4mm 锤、手摇把与 287C 万用表完成巡检！`);
+  }
+
+  function switchAppMode(nextMode) {
+    appMode = nextMode === 'maintenance' ? 'maintenance' : 'diagnosis';
+    const isMaint = appMode === 'maintenance';
+    btnModeDiag.classList.toggle('is-active', !isMaint);
+    btnModeMaint.classList.toggle('is-active', isMaint);
+
+    if (diagCockpitEl) diagCockpitEl.hidden = isMaint;
+    if (diagCurveEl) diagCurveEl.hidden = isMaint;
+    maintUI.setVisible(isMaint);
+
+    if (isMaint) loadMaintenanceScenario(activeMaintScenario.id);
+    else loadScenario(activeScenario.scenarioId);
+  }
+
+  btnModeDiag.addEventListener('click', () => switchAppMode('diagnosis'));
+  btnModeMaint.addEventListener('click', () => switchAppMode('maintenance'));
 
   // 3D raycasting for picking individual ZDJ9 assemblies
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
   let downPos = { x: 0, y: 0 };
-
   const getPointerNDC = (e) => {
     const r = renderer.domElement.getBoundingClientRect();
     pointer.x = ((e.clientX - r.left) / Math.max(1, r.width)) * 2 - 1;
     pointer.y = -((e.clientY - r.top) / Math.max(1, r.height)) * 2 + 1;
   };
-
   renderer.domElement.addEventListener('pointermove', (e) => {
     getPointerNDC(e);
     raycaster.setFromCamera(pointer, camera);
@@ -550,11 +920,7 @@ export function mountZdj9Trainer(container, options = {}) {
       renderer.domElement.style.cursor = 'grab';
     }
   });
-
-  renderer.domElement.addEventListener('pointerdown', (e) => {
-    downPos = { x: e.clientX, y: e.clientY };
-  });
-
+  renderer.domElement.addEventListener('pointerdown', (e) => { downPos = { x: e.clientX, y: e.clientY }; });
   renderer.domElement.addEventListener('pointerup', (e) => {
     if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 6) return;
     getPointerNDC(e);
@@ -563,26 +929,25 @@ export function mountZdj9Trainer(container, options = {}) {
     if (hits.length > 0 && hits[0].object.userData.zdj9Part) {
       const part = hits[0].object.userData.zdj9Part;
       zdj9.selectPart(part.id);
-      cockpit.setSelectedPart(part.id);
-      assessment.record('select_part', `3D 点选部件：${part.num} ${part.shortName}`);
+      if (appMode === 'diagnosis') {
+        cockpit.setSelectedPart(part.id);
+        assessment.record('select_part', `3D 点选部件：${part.num} ${part.shortName}`);
+      }
     }
   });
 
   const handleResize = () => {
     if (disposed) return;
     const r = viewportEl.getBoundingClientRect();
-    const w = Math.max(200, r.width);
-    const h = Math.max(160, r.height);
-    camera.aspect = w / h;
+    camera.aspect = Math.max(200, r.width) / Math.max(160, r.height);
     camera.updateProjectionMatrix();
-    renderer.setSize(w, h);
+    renderer.setSize(Math.max(200, r.width), Math.max(160, r.height));
     chart.resize();
   };
   const vpObserver = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(handleResize) : null;
   if (vpObserver) vpObserver.observe(viewportEl);
   window.addEventListener('resize', handleResize);
 
-  // Main animation loop (6.5s real-time cycle matched to T1-T6 waveform)
   const clock = new THREE.Clock();
   const CYCLE_DURATION_SEC = 6.5;
 
@@ -592,31 +957,34 @@ export function mountZdj9Trainer(container, options = {}) {
     const dt = Math.min(clock.getDelta(), 0.05);
     const elapsed = clock.elapsedTime;
 
-    if (isPlaying) {
+    if (isPlaying && appMode === 'diagnosis') {
       cyclePos = Math.min(1.0, cyclePos + dt / CYCLE_DURATION_SEC);
       chart.setPlayheadRatio(cyclePos);
       bench.setCycleState(cyclePos, cyclePos < 0.99, 1);
       applySignalForCycle(cyclePos, cyclePos < 0.99);
-      if (lastMeterPointId === 'TERM_POWER_X1_X2' && meter.isVisible()) {
-        refreshMeterReading('TERM_POWER_X1_X2', false);
-      }
-      if (cyclePos >= 1.0) {
-        isPlaying = false;
-        cockpit.setPlaying(false);
-        applySignalForCycle(1.0, false);
-        if (lastMeterPointId === 'TERM_POWER_X1_X2' && meter.isVisible()) {
-          refreshMeterReading('TERM_POWER_X1_X2', false);
-        }
-      }
+      if (lastMeterPointId === 'TERM_POWER_X1_X2' && meter.isVisible()) refreshMeterReading('TERM_POWER_X1_X2', false);
+      if (cyclePos >= 1.0) { isPlaying = false; cockpit.setPlaying(false); applySignalForCycle(1.0, false); }
+    }
+
+    if (crankSpinAnim.active) {
+      crankSpinAnim.phase = Math.min(1.0, crankSpinAnim.phase + dt * 0.75);
+      const p = crankSpinAnim.phase;
+      const reboundRad = (crankSpinAnim.targetReboundDeg * Math.PI) / 180;
+      const spinAngle = p < 0.75
+        ? (p / 0.75) * Math.PI * 4
+        : Math.PI * 4 - Math.sin(((p - 0.75) / 0.25) * Math.PI) * reboundRad;
+      zdj9.setHandCrankState({ inserted: true, spinAngle });
+      cyclePos = Math.min(1.0, p / 0.75);
+      bench.setCycleState(cyclePos, p < 0.75, 1);
+      updatePosPill(cyclePos, p < 0.75);
+      if (p >= 1.0) crankSpinAnim.active = false;
     }
 
     if (camAnimating) {
       const k = Math.min(1, dt * 5.2);
       camera.position.lerp(camTargetPos, k);
       controls.target.lerp(camTargetLook, k);
-      if (camera.position.distanceTo(camTargetPos) < 0.02 && controls.target.distanceTo(camTargetLook) < 0.02) {
-        camAnimating = false;
-      }
+      if (camera.position.distanceTo(camTargetPos) < 0.02 && controls.target.distanceTo(camTargetLook) < 0.02) camAnimating = false;
     }
 
     controls.update();
@@ -625,17 +993,21 @@ export function mountZdj9Trainer(container, options = {}) {
 
     overlay.update({
       partAnchors: zdj9.getPartWorldAnchors(),
-      tpAnchors: zdj9.getTestPointWorldAnchors(),
+      tpAnchors: appMode === 'maintenance' ? bench.getMaintenanceAnchors() : zdj9.getTestPointWorldAnchors(),
       camera,
       viewportEl
     });
   };
 
+  maintUI.setVisible(false);
   loadScenario(options.initialScenarioId || SCENARIOS[0].scenarioId);
   animate();
 
   return {
+    switchAppMode,
+    getAppMode: () => appMode,
     loadScenario,
+    loadMaintenanceScenario,
     getActiveScenario: () => activeScenario,
     setCycleRatio: (ratio) => {
       cyclePos = Math.max(0, Math.min(1, ratio));
@@ -644,9 +1016,7 @@ export function mountZdj9Trainer(container, options = {}) {
       chart.setPlayheadRatio(cyclePos);
       bench.setCycleState(cyclePos, false, 1);
       applySignalForCycle(cyclePos, false);
-      if (lastMeterPointId === 'TERM_POWER_X1_X2' && meter.isVisible()) {
-        refreshMeterReading('TERM_POWER_X1_X2', false);
-      }
+      if (lastMeterPointId === 'TERM_POWER_X1_X2' && meter.isVisible()) refreshMeterReading('TERM_POWER_X1_X2', false);
     },
     getFlags: () => assessment.getFlags(),
     dispose: () => {

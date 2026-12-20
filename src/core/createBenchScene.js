@@ -26,6 +26,21 @@ export const CAMERA_PRESETS = {
     label: '爆炸全景',
     pos: [-1.62, 1.50, 1.32],
     target: [0.02, 1.02, 0.04]
+  },
+  cable_box: {
+    label: '电缆盒',
+    pos: [-1.05, 1.38, 1.38],
+    target: [-0.46, 0.94, 0.76]
+  },
+  bolts: {
+    label: '螺栓检查',
+    pos: [-1.18, 1.38, 0.56],
+    target: [-0.22, 0.90, -0.10]
+  },
+  crank: {
+    label: '手摇孔',
+    pos: [-1.72, 1.26, -0.34],
+    target: [-0.88, 1.01, -0.34]
   }
 };
 
@@ -249,6 +264,108 @@ export function createBenchScene(scene) {
   sensorBox.castShadow = true;
   benchGroup.add(sensorBox);
 
+  // Trackside XB Cable Box (hinged lid + 12 terminal posts X1-X5 + cable conduit)
+  const cableBoxGroup = new THREE.Group();
+  cableBoxGroup.name = 'XB_Cable_Box';
+  cableBoxGroup.position.set(0.76, 0.804, 0.46);
+  benchGroup.add(cableBoxGroup);
+
+  const cbBodyMat = new THREE.MeshStandardMaterial({ color: 0x353c48, roughness: 0.52, metalness: 0.6 });
+  const cbBase = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.15, 0.22), cbBodyMat);
+  cbBase.position.y = 0.075;
+  cbBase.castShadow = true;
+  cableBoxGroup.add(cbBase);
+
+  const cbInner = new THREE.Mesh(
+    new THREE.BoxGeometry(0.24, 0.02, 0.18),
+    new THREE.MeshStandardMaterial({ color: 0x202733, roughness: 0.7 })
+  );
+  cbInner.position.y = 0.145;
+  cableBoxGroup.add(cbInner);
+
+  const cbBrassMat = new THREE.MeshStandardMaterial({ color: 0xe3b64c, roughness: 0.25, metalness: 0.88 });
+  const cbInsulMat = new THREE.MeshStandardMaterial({ color: 0xd9e0e8, roughness: 0.45 });
+  for (let i = 0; i < 6; i++) {
+    const tx = -0.09 + i * 0.036;
+    const block = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.026, 0.09), cbInsulMat);
+    block.position.set(tx, 0.16, 0);
+    cableBoxGroup.add(block);
+    [-0.026, 0.026].forEach((tz) => {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.032, 10), cbBrassMat);
+      post.position.set(tx, 0.172, tz);
+      cableBoxGroup.add(post);
+    });
+  }
+
+  // Hinged cable box lid
+  const cableBoxLidPivot = new THREE.Group();
+  cableBoxLidPivot.position.set(0, 0.155, -0.11);
+  cableBoxGroup.add(cableBoxLidPivot);
+  const cbLid = new THREE.Mesh(new THREE.BoxGeometry(0.295, 0.022, 0.235), new THREE.MeshStandardMaterial({ color: 0x475161, roughness: 0.42, metalness: 0.68 }));
+  cbLid.position.set(0, 0.011, 0.11);
+  cbLid.castShadow = true;
+  cableBoxLidPivot.add(cbLid);
+
+  // Connecting armored cable conduit between XB cable box and ZDJ9 housing
+  const cbConduit = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.018, 0.018, 0.62, 12),
+    new THREE.MeshStandardMaterial({ color: 0x161a22, roughness: 0.78 })
+  );
+  cbConduit.rotation.z = Math.PI / 2;
+  cbConduit.rotation.y = 0.28;
+  cbConduit.position.set(0.45, 0.855, 0.36);
+  benchGroup.add(cbConduit);
+
+  // Steel-tie hanging iron clamp plates & M22 hanging iron bolts (4 sets)
+  const hangingBoltMeshes = [];
+  const hangingIronPositions = [
+    [-0.39, -0.74], [-0.39, -0.02],
+    [0.11, -0.74], [0.11, -0.02]
+  ];
+  hangingIronPositions.forEach(([hx, hz]) => {
+    const clampPlate = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.024, 0.13), steelDarkMat);
+    clampPlate.position.set(hx, 0.842, hz);
+    benchGroup.add(clampPlate);
+    [-0.06, 0.06].forEach((ox) => {
+      const nut = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.016, 0.016, 0.048, 6),
+        new THREE.MeshStandardMaterial({ color: 0xdfb045, roughness: 0.28, metalness: 0.86 })
+      );
+      nut.position.set(hx + ox, 0.872, hz + (hz < -0.38 ? -0.045 : 0.045));
+      benchGroup.add(nut);
+      hangingBoltMeshes.push(nut);
+    });
+  });
+
+  // 2mm / 4mm close-fit test gauge block wedged between near stock rail and switch blade
+  const gaugeBlockGroup = new THREE.Group();
+  gaugeBlockGroup.position.set(0.42, 0.96, -0.045);
+  gaugeBlockGroup.visible = false;
+  const gaugeHeadMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.3, metalness: 0.5 });
+  const gaugeHead = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.072, 0.024), gaugeHeadMat);
+  gaugeBlockGroup.add(gaugeHead);
+  const gaugeHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.20, 10), steelDarkMat);
+  gaugeHandle.position.y = 0.13;
+  gaugeBlockGroup.add(gaugeHandle);
+  benchGroup.add(gaugeBlockGroup);
+
+  // Invisible anchor helpers for maintenance hotspots
+  const anchorCableBox = new THREE.Object3D();
+  anchorCableBox.position.set(0.76, 1.01, 0.46);
+  benchGroup.add(anchorCableBox);
+
+  const anchorHangingBolt = new THREE.Object3D();
+  anchorHangingBolt.position.set(-0.39, 0.92, 0.02);
+  benchGroup.add(anchorHangingBolt);
+
+  const anchorRailFit = new THREE.Object3D();
+  anchorRailFit.position.set(0.68, 1.02, -0.06);
+  benchGroup.add(anchorRailFit);
+
+  const anchorGauge24 = new THREE.Object3D();
+  anchorGauge24.position.set(0.42, 1.05, -0.045);
+  benchGroup.add(anchorGauge24);
+
   const sensorCable = new THREE.Mesh(
     new THREE.CylinderGeometry(0.008, 0.008, 0.36, 10),
     new THREE.MeshStandardMaterial({ color: 0x22b8cf, roughness: 0.4 })
@@ -307,6 +424,9 @@ export function createBenchScene(scene) {
   let isMoving = false;
   let dirSign = 1;
   let signalAspect = 'green'; // 'green' | 'moving_yellow' | 'alarm_flash'
+  let cableBoxTargetOpen = 0.0;
+  let cableBoxCurOpen = 0.0;
+  let boltHighlightTimer = 0.0;
 
   zdj9.syncMechanicalCycle(0.0, false, 1, 0);
 
@@ -320,8 +440,60 @@ export function createBenchScene(scene) {
     signalAspect = aspect;
   };
 
+  const setCableBoxOpen = (open) => {
+    cableBoxTargetOpen = open ? 1.0 : 0.0;
+  };
+
+  const isCableBoxOpen = () => cableBoxTargetOpen > 0.5;
+
+  const setGaugeBlock = (mode = 'none') => {
+    if (mode === '2mm') {
+      gaugeBlockGroup.visible = true;
+      gaugeHeadMat.color.setHex(0x22c55e);
+      gaugeHead.scale.z = 1.0;
+    } else if (mode === '4mm') {
+      gaugeBlockGroup.visible = true;
+      gaugeHeadMat.color.setHex(0xff4d4f);
+      gaugeHead.scale.z = 1.8;
+    } else {
+      gaugeBlockGroup.visible = false;
+    }
+  };
+
+  const pulseHangingBolts = () => {
+    boltHighlightTimer = 0.9;
+  };
+
+  const tmpWorld = new THREE.Vector3();
+  const getMaintenanceAnchors = () => {
+    const readPos = (obj) => obj.getWorldPosition(tmpWorld).clone();
+    const diagTps = zdj9.getTestPointWorldAnchors();
+    const gapAnchor = diagTps.find((t) => t.id === 'BP_GAP_CHECK')?.worldPos || new THREE.Vector3();
+    return [
+      { id: 'CABLE_BOX_XB', label: '轨旁电缆盒(XB)', toolHint: 'meter_287c', worldPos: readPos(anchorCableBox) },
+      { id: 'BOLT_MOUNT_FOOT', label: '转辙机安装螺栓', toolHint: 'hammer', worldPos: zdj9.getMaintenanceLocalAnchor('BOLT_MOUNT_FOOT') },
+      { id: 'BOLT_HANGING_IRON', label: '钢枕吊铁螺栓', toolHint: 'hammer', worldPos: readPos(anchorHangingBolt) },
+      { id: 'RAIL_FIT_CHECK', label: '尖轨密贴长度', toolHint: 'feeler', worldPos: readPos(anchorRailFit) },
+      { id: 'BP_GAP_CHECK', label: '表示缺口检查点', toolHint: 'feeler', worldPos: gapAnchor },
+      { id: 'GAUGE_24_POINT', label: '2/4mm 扳动试验', toolHint: 'gauge_24', worldPos: readPos(anchorGauge24) },
+      { id: 'HAND_CRANK_PORT', label: '手摇把插孔', toolHint: 'crank', worldPos: zdj9.getMaintenanceLocalAnchor('HAND_CRANK_PORT') }
+    ];
+  };
+
   const update = (elapsed, dt) => {
     sensorLedMat.emissiveIntensity = 1.2 + Math.sin(elapsed * 3.6) * 0.7;
+
+    cableBoxCurOpen += (cableBoxTargetOpen - cableBoxCurOpen) * Math.min(1, dt * 6.5);
+    cableBoxLidPivot.rotation.x = -1.85 * cableBoxCurOpen;
+
+    if (boltHighlightTimer > 0) {
+      boltHighlightTimer = Math.max(0, boltHighlightTimer - dt);
+      const em = boltHighlightTimer > 0 ? 0.8 + Math.sin(elapsed * 28.0) * 0.4 : 0;
+      hangingBoltMeshes.forEach((m) => {
+        m.material.emissive.setHex(em > 0 ? 0xf5c662 : 0x000000);
+        m.material.emissiveIntensity = em;
+      });
+    }
 
     const rodPhase = zdj9.syncMechanicalCycle(currentCyclePos, isMoving, dirSign, dt);
     movableBlades.position.z = THREE.MathUtils.lerp(POS_NORMAL_Z, POS_REVERSE_Z, rodPhase);
@@ -349,6 +521,11 @@ export function createBenchScene(scene) {
     getCyclePos: () => currentCyclePos,
     setSignalAspect,
     getSignalAspect: () => signalAspect,
+    setCableBoxOpen,
+    isCableBoxOpen,
+    setGaugeBlock,
+    pulseHangingBolts,
+    getMaintenanceAnchors,
     update
   };
 }

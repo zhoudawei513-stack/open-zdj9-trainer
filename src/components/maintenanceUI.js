@@ -1,0 +1,193 @@
+import { MAINTENANCE_STEPS } from '../data/maintenanceData.js';
+
+/**
+ * Routine Maintenance Mode left control cockpit + bottom 6-step job card.
+ */
+export function createMaintenanceUI(leftSlot, bottomSlot, scenarios, callbacks = {}) {
+  const left = document.createElement('div');
+  left.className = 'trn-cockpit mnt-cockpit';
+  left.innerHTML = `
+    <div class="trn-section">
+      <div class="trn-kicker">MAINTENANCE SCENARIO</div>
+      <select id="mnt-scenario-select" class="trn-select" aria-label="选择日常检修情境"></select>
+      <p id="mnt-scenario-desc" class="trn-desc"></p>
+    </div>
+
+    <div class="trn-section">
+      <div class="trn-kicker">SAFETY & POWER CUTOFF</div>
+      <div class="trn-safety-row">
+        <button type="button" id="mnt-btn-safety" class="trn-btn trn-btn-safety">☐ 安全确认</button>
+        <button type="button" id="mnt-btn-power" class="trn-btn trn-btn-power is-live">⚡ 带电运行</button>
+      </div>
+      <div id="mnt-redline-banner" class="trn-redline-banner" hidden></div>
+    </div>
+
+    <div class="trn-section">
+      <div class="trn-kicker">5 FIELD TOOLS</div>
+      <div class="mnt-tool-grid" role="group" aria-label="日常检修小工具">
+        <button type="button" class="trn-tool-btn is-active" data-mnt-tool="feeler">📏 塞尺</button>
+        <button type="button" class="trn-tool-btn" data-mnt-tool="hammer">🔨 小手锤</button>
+        <button type="button" class="trn-tool-btn" data-mnt-tool="gauge_24">⚖️ 2/4mm锤</button>
+        <button type="button" class="trn-tool-btn" data-mnt-tool="crank">🔄 手摇把</button>
+        <button type="button" class="trn-tool-btn mnt-tool-wide" data-mnt-tool="meter_287c">📟 287C 万用表</button>
+      </div>
+    </div>
+
+    <div class="trn-section" id="mnt-gauge-box">
+      <div class="trn-kicker">2mm / 4mm TEST</div>
+      <div class="trn-grid-3">
+        <button type="button" class="trn-mini-btn" id="mnt-btn-test-2mm">2mm 试验</button>
+        <button type="button" class="trn-mini-btn" id="mnt-btn-test-4mm">4mm 试验</button>
+        <button type="button" class="trn-mini-btn" id="mnt-btn-test-clear">取出垫块</button>
+      </div>
+      <div class="trn-desc" id="mnt-gauge-status">未插入试验垫块（2mm 须锁闭有表示，4mm 须不锁闭无表示）</div>
+    </div>
+
+    <div class="trn-section" id="mnt-crank-box">
+      <div class="trn-kicker">HAND CRANK & REBOUND</div>
+      <div class="trn-grid-3">
+        <button type="button" class="trn-mini-btn" id="mnt-btn-crank-in">插入摇把</button>
+        <button type="button" class="trn-mini-btn" id="mnt-btn-crank-spin">摇动测反弹</button>
+        <button type="button" class="trn-mini-btn" id="mnt-btn-crank-out">拔出复位</button>
+      </div>
+      <div class="trn-desc" id="mnt-crank-status">手摇前必须先断开遮断器（🔒 遮断断电）</div>
+    </div>
+
+    <div class="trn-section">
+      <div class="trn-kicker">3D VIEW & HARDWARE</div>
+      <div class="trn-grid-3">
+        <button type="button" class="trn-mini-btn" id="mnt-btn-cable-lid">开/关电缆盒</button>
+        <button type="button" class="trn-mini-btn" id="mnt-btn-machine-lid">开/关机盖</button>
+        <button type="button" class="trn-mini-btn" id="mnt-btn-labels">引线标注</button>
+      </div>
+      <div class="trn-grid-4">
+        <button type="button" class="trn-mini-btn" data-mnt-cam="overview">总览</button>
+        <button type="button" class="trn-mini-btn" data-mnt-cam="cable_box">电缆盒</button>
+        <button type="button" class="trn-mini-btn" data-mnt-cam="bolts">螺栓</button>
+        <button type="button" class="trn-mini-btn" data-mnt-cam="crank">手摇孔</button>
+      </div>
+    </div>
+
+    <div class="trn-section">
+      <button type="button" id="mnt-btn-submit" class="trn-btn trn-btn-primary trn-btn-block">生成日常检修评定表</button>
+    </div>
+  `;
+  leftSlot.appendChild(left);
+
+  // Bottom 6-step job card
+  const bottom = document.createElement('div');
+  bottom.className = 'mnt-jobcard';
+  bottom.innerHTML = `
+    <div class="mnt-jobcard-head">
+      <div class="trn-chart-title">日常检修标准作业卡（6 大工序 · 内锁闭 ZDJ9）</div>
+      <div class="mnt-progress-wrap">
+        <span class="mnt-pct" id="mnt-pct">0%</span>
+        <div class="mnt-bar"><div class="mnt-bar-fill" id="mnt-bar-fill" style="width:0%"></div></div>
+      </div>
+    </div>
+    <div class="mnt-step-grid" id="mnt-step-grid"></div>
+  `;
+  bottomSlot.appendChild(bottom);
+
+  const select = left.querySelector('#mnt-scenario-select');
+  const desc = left.querySelector('#mnt-scenario-desc');
+  const btnSafety = left.querySelector('#mnt-btn-safety');
+  const btnPower = left.querySelector('#mnt-btn-power');
+  const redline = left.querySelector('#mnt-redline-banner');
+  const gaugeStatus = left.querySelector('#mnt-gauge-status');
+  const crankStatus = left.querySelector('#mnt-crank-status');
+  const btnCableLid = left.querySelector('#mnt-btn-cable-lid');
+  const btnLabels = left.querySelector('#mnt-btn-labels');
+  const pctEl = bottom.querySelector('#mnt-pct');
+  const barFill = bottom.querySelector('#mnt-bar-fill');
+  const stepGrid = bottom.querySelector('#mnt-step-grid');
+
+  scenarios.forEach((s) => {
+    const o = document.createElement('option');
+    o.value = s.id;
+    o.textContent = `[${s.difficulty}] ${s.title}`;
+    select.appendChild(o);
+  });
+
+  select.addEventListener('change', () => callbacks.onSelectScenario?.(select.value));
+  btnSafety.addEventListener('click', () => callbacks.onConfirmSafety?.());
+  btnPower.addEventListener('click', () => callbacks.onTogglePower?.());
+
+  left.querySelectorAll('[data-mnt-tool]').forEach((b) => {
+    b.addEventListener('click', () => {
+      left.querySelectorAll('[data-mnt-tool]').forEach((x) => x.classList.toggle('is-active', x === b));
+      callbacks.onSelectTool?.(b.dataset.mntTool);
+    });
+  });
+
+  left.querySelector('#mnt-btn-test-2mm').addEventListener('click', () => callbacks.onRunGaugeTest?.('2mm'));
+  left.querySelector('#mnt-btn-test-4mm').addEventListener('click', () => callbacks.onRunGaugeTest?.('4mm'));
+  left.querySelector('#mnt-btn-test-clear').addEventListener('click', () => callbacks.onRunGaugeTest?.('none'));
+
+  left.querySelector('#mnt-btn-crank-in').addEventListener('click', () => callbacks.onCrankAction?.('insert'));
+  left.querySelector('#mnt-btn-crank-spin').addEventListener('click', () => callbacks.onCrankAction?.('spin'));
+  left.querySelector('#mnt-btn-crank-out').addEventListener('click', () => callbacks.onCrankAction?.('remove'));
+
+  btnCableLid.addEventListener('click', () => callbacks.onToggleCableBox?.());
+  left.querySelector('#mnt-btn-machine-lid').addEventListener('click', () => callbacks.onToggleMachineLid?.());
+  btnLabels.addEventListener('click', () => callbacks.onToggleLabels?.());
+
+  left.querySelectorAll('[data-mnt-cam]').forEach((b) => {
+    b.addEventListener('click', () => callbacks.onSetCamera?.(b.dataset.mntCam));
+  });
+
+  left.querySelector('#mnt-btn-submit').addEventListener('click', () => callbacks.onSubmit?.());
+
+  const renderSteps = (stepStatus, pct) => {
+    pctEl.textContent = `${pct}%`;
+    barFill.style.width = `${pct}%`;
+    stepGrid.innerHTML = MAINTENANCE_STEPS.map((st, idx) => {
+      const done = Boolean(stepStatus[st.key]);
+      return `
+        <div class="mnt-step-item ${done ? 'is-done' : ''}">
+          <span class="mnt-step-num">${done ? '✓' : idx + 1}</span>
+          <div>
+            <div class="mnt-step-title">${st.label}</div>
+            <div class="mnt-step-pts">${st.points} 分</div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  };
+
+  return {
+    rootLeft: left,
+    rootBottom: bottom,
+    setVisible: (vis) => {
+      left.hidden = !vis;
+      bottom.hidden = !vis;
+    },
+    setScenario: (sc) => {
+      select.value = sc.id;
+      desc.textContent = sc.description;
+      redline.hidden = true;
+    },
+    setSafetyConfirmed: (ok) => {
+      btnSafety.classList.toggle('is-confirmed', ok);
+      btnSafety.textContent = ok ? '☑ 安全已确认' : '☐ 安全确认';
+      if (ok) redline.hidden = true;
+    },
+    setPowerState: (isLive) => {
+      btnPower.classList.toggle('is-live', isLive);
+      btnPower.classList.toggle('is-off', !isLive);
+      btnPower.textContent = isLive ? '⚡ 带电运行' : '🔒 遮断断电';
+    },
+    setToolActive: (tool) => {
+      left.querySelectorAll('[data-mnt-tool]').forEach((x) => x.classList.toggle('is-active', x.dataset.mntTool === tool));
+    },
+    setLabelsActive: (on) => btnLabels.classList.toggle('is-active', on),
+    setCableLidActive: (on) => btnCableLid.classList.toggle('is-active', on),
+    setGaugeStatus: (txt) => { gaugeStatus.textContent = txt; },
+    setCrankStatus: (txt) => { crankStatus.textContent = txt; },
+    showRedLine: (msg) => {
+      redline.hidden = false;
+      redline.textContent = `⚠ 安全红线：${msg}`;
+    },
+    updateSteps: renderSteps
+  };
+}

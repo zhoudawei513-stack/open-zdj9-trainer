@@ -218,6 +218,93 @@ await page.waitForTimeout(350);
 const evalScore = Number(await page.textContent('.trn-eval-score').then((t) => t.split('/')[0]));
 const printHtml = await page.innerHTML('#print-report-root');
 const hasCurvePng = printHtml.includes('data:image/png;base64,');
+await page.click('#trn-eval-close');
+await page.waitForTimeout(200);
+
+// E) Switch to Routine Maintenance Mode via top-bar button
+await page.click('#trn-switch-maintenance');
+await page.waitForTimeout(1000);
+await page.selectOption('#mnt-scenario-select', 'MAINT-HAZ-02');
+await page.waitForTimeout(600);
+
+// Step 1: Safety confirmation
+await page.click('#mnt-btn-safety');
+
+// Step 2: Cable box open & 287C voltage check (51.9 V AC in HAZ scenario)
+await page.click('[data-mnt-tool="meter_287c"]');
+await page.click('.m287-range-btn[data-range="v_ac"]');
+await page.click('.trn-tp-pin[data-point-id="CABLE_BOX_XB"]');
+await page.waitForTimeout(300);
+const cbVac = await page.textContent('#m287-val');
+if (!cbVac.includes('51.9')) {
+  throw new Error(`Expected MAINT-HAZ-02 cable box 51.9 V AC, got: ${cbVac}`);
+}
+await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_maint_cablebox.png') });
+
+// Step 3: Hammer check mount bolt & hanging iron bolt (switch camera to bolts view first!)
+await page.click('[data-mnt-cam="bolts"]');
+await page.waitForTimeout(700);
+await page.click('[data-mnt-tool="hammer"]');
+await page.click('.trn-tp-pin[data-point-id="BOLT_MOUNT_FOOT"]');
+await page.waitForTimeout(200);
+await page.click('.trn-tp-pin[data-point-id="BOLT_HANGING_IRON"]');
+await page.waitForTimeout(250);
+const looseText = await page.textContent('.trn-probe-card');
+if (!looseText.includes('松动')) {
+  throw new Error(`Expected loose hanging iron bolt warning, got: ${looseText}`);
+}
+await page.click('#trn-probe-action'); // Tighten bolt!
+await page.waitForTimeout(200);
+
+// Step 4: Feeler gauge check rail fit length & gap (overview camera)
+await page.click('[data-mnt-cam="overview"]');
+await page.waitForTimeout(700);
+await page.click('[data-mnt-tool="feeler"]');
+await page.click('.trn-tp-pin[data-point-id="RAIL_FIT_CHECK"]');
+await page.waitForTimeout(200);
+await page.click('.trn-tp-pin[data-point-id="BP_GAP_CHECK"]');
+await page.waitForTimeout(200);
+
+// Step 5: 2mm lock test & 4mm non-lock test
+await page.click('[data-mnt-tool="gauge_24"]');
+await page.click('#mnt-btn-test-2mm');
+await page.waitForTimeout(200);
+await page.click('#mnt-btn-test-4mm');
+await page.waitForTimeout(250);
+const gauge4Txt = await page.textContent('#mnt-gauge-status');
+if (!gauge4Txt.includes('4 mm') || !gauge4Txt.includes('未锁闭')) {
+  throw new Error(`Expected 4mm non-lock result, got: ${gauge4Txt}`);
+}
+await page.click('#mnt-btn-test-clear');
+
+// Step 6: Cut off power -> insert hand crank -> spin rebound (48°) -> remove & restore
+await page.click('#mnt-btn-power');
+await page.click('#mnt-btn-crank-in');
+await page.waitForTimeout(700);
+await page.click('#mnt-btn-crank-spin');
+await page.waitForTimeout(500);
+const crankTxt = await page.textContent('#mnt-crank-status');
+if (!crankTxt.includes('48°')) {
+  throw new Error(`Expected 48° tight rebound warning, got: ${crankTxt}`);
+}
+await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_maint_crank.png') });
+await page.click('#mnt-btn-crank-out');
+await page.waitForTimeout(250);
+
+const maintPct = await page.textContent('#mnt-pct');
+if (maintPct !== '100%') {
+  throw new Error(`Expected 100% maintenance completion, got: ${maintPct}`);
+}
+
+await page.click('#mnt-btn-submit');
+await page.waitForTimeout(300);
+const maintScore = Number(await page.textContent('.trn-eval-score').then((t) => t.split('/')[0]));
+await page.click('#trn-eval-close');
+
+// Switch back to Diagnosis Mode cleanly
+await page.click('#trn-switch-diagnosis');
+await page.waitForTimeout(400);
+const backMode = await page.evaluate(() => window.__OPEN_ZDJ9_TRAINER__.getAppMode());
 
 await browser.close();
 
@@ -234,9 +321,13 @@ console.log(JSON.stringify({
   t7OpenDc,
   t7Cont,
   evalScore,
-  hasCurvePng
+  hasCurvePng,
+  cbVac,
+  maintPct,
+  maintScore,
+  backMode
 }, null, 2));
 
-if (errors.length > 0 || evalScore < 85 || !hasCurvePng) {
+if (errors.length > 0 || evalScore < 85 || maintScore < 90 || !hasCurvePng || backMode !== 'diagnosis') {
   process.exit(1);
 }

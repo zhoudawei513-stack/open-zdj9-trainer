@@ -6,7 +6,10 @@ export function createEvaluationSheet(dialogEl, printRootEl, options = {}) {
   const reportHeader = options.reportHeader || 'ZDJ9 信号道岔实训考核评定表';
   const orgLabel = options.orgLabel || 'Open ZDJ9 3D Trainer · 开源信号仿真教学平台';
 
-  const populatePrintSheet = (result, curvePngDataUrl, traineeMeta) => {
+  const populatePrintSheet = (result, curvePngDataUrl, traineeMeta, customHeader) => {
+    const activeHeader = customHeader || reportHeader;
+    const isMaint = result.mode === 'maintenance';
+    const modeLabel = isMaint ? '日常检修模式' : result.mode === 'exam' ? '技能考核模式' : '带徒教学模式';
     const rowsHtml = Object.values(result.breakdown)
       .map(
         (b) => `
@@ -36,7 +39,7 @@ export function createEvaluationSheet(dialogEl, printRootEl, options = {}) {
     printRootEl.innerHTML = `
       <div class="prt-sheet">
         <div class="prt-org">${orgLabel}</div>
-        <h1 class="prt-title">${reportHeader}</h1>
+        <h1 class="prt-title">${activeHeader}</h1>
 
         <table class="prt-meta">
           <tr>
@@ -45,8 +48,8 @@ export function createEvaluationSheet(dialogEl, printRootEl, options = {}) {
             <td><strong>考核日期：</strong>${today}</td>
           </tr>
           <tr>
-            <td colspan="2"><strong>实训剧本：</strong>${result.scenarioId} · ${result.scenarioTitle}</td>
-            <td><strong>模式：</strong>${result.mode === 'exam' ? '技能考核模式' : '带徒教学模式'}</td>
+            <td colspan="2"><strong>实训项目：</strong>${result.scenarioId} · ${result.scenarioTitle}</td>
+            <td><strong>模式：</strong>${modeLabel}</td>
           </tr>
         </table>
 
@@ -62,15 +65,16 @@ export function createEvaluationSheet(dialogEl, printRootEl, options = {}) {
           <tbody>${rowsHtml}</tbody>
         </table>
 
+        ${isMaint ? '' : `
         <h2 class="prt-h2">二、动作电流波形快照（T1–T6 阶段）</h2>
         <div class="prt-curve-box">
           ${curvePngDataUrl ? `<img class="prt-curve-img" src="${curvePngDataUrl}" alt="T1-T6 动作电流波形快照" />` : '<p>（未生成波形快照）</p>'}
-        </div>
+        </div>`}
 
-        <h2 class="prt-h2">三、综合评语</h2>
+        <h2 class="prt-h2">${isMaint ? '二' : '三'}、综合评语</h2>
         <p class="prt-comment">${result.summaryComment}</p>
 
-        <h2 class="prt-h2">四、全流程操作轨迹记录</h2>
+        <h2 class="prt-h2">${isMaint ? '三' : '四'}、全流程操作轨迹记录</h2>
         <table class="prt-table prt-trace-table">
           <thead><tr><th style="width:140px">时间</th><th style="width:165px">动作事件</th><th>详情</th></tr></thead>
           <tbody>${traceRowsHtml}</tbody>
@@ -84,7 +88,7 @@ export function createEvaluationSheet(dialogEl, printRootEl, options = {}) {
     `;
   };
 
-  const open = (result, curvePngDataUrl) => {
+  const open = (result, curvePngDataUrl, customHeader = null) => {
     const traineeMeta = { name: '', team: '' };
     const breakdownHtml = Object.values(result.breakdown)
       .map(
@@ -140,7 +144,7 @@ export function createEvaluationSheet(dialogEl, printRootEl, options = {}) {
     const syncPrint = () => {
       traineeMeta.name = nameInput.value.trim();
       traineeMeta.team = teamInput.value.trim();
-      populatePrintSheet(result, curvePngDataUrl, traineeMeta);
+      populatePrintSheet(result, curvePngDataUrl, traineeMeta, customHeader);
     };
     syncPrint();
     nameInput.addEventListener('input', syncPrint);

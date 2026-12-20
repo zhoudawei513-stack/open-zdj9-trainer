@@ -32,6 +32,7 @@ export function createTestPointOverlay(layerEl, callbacks = {}) {
   let showPartLabels = false;
   let activeTool = 'inspect';
   let activeScenario = null;
+  let customModeHotspots = false;
   let checkedPoints = new Set();
 
   const partPinMap = new Map();
@@ -207,14 +208,20 @@ export function createTestPointOverlay(layerEl, callbacks = {}) {
     const tpSpecs = activeScenario?.testPoints || {};
     const visibleTps = [];
     tpAnchors.forEach((tp) => {
-      const spec = tpSpecs[tp.id];
-      if (!spec) return;
+      let isRec = false;
+      if (customModeHotspots) {
+        isRec = tp.toolHint === activeTool || (tp.toolHint === 'feeler' && activeTool === 'feeler');
+      } else {
+        const spec = tpSpecs[tp.id];
+        if (!spec) return;
+        isRec = spec.tool === activeTool;
+      }
       const s = projectToScreen(tp.worldPos, camera, rect);
       if (!s || s.x < 10 || s.x > rect.width - 10 || s.y < 10 || s.y > rect.height - 10) return;
 
       const btn = ensureTpNode(tp);
       btn.style.display = 'inline-flex';
-      btn.classList.toggle('is-recommended', spec.tool === activeTool);
+      btn.classList.toggle('is-recommended', isRec);
       btn.classList.toggle('is-checked', checkedPoints.has(tp.id));
       visibleTps.push({ tp, btn, ax: s.x, ay: s.y, x: s.x, y: s.y, w: 122, h: 26 });
     });
@@ -276,10 +283,39 @@ export function createTestPointOverlay(layerEl, callbacks = {}) {
     });
   };
 
+  const showActionCard = ({ kicker, title, status = 'normal', value, hint = '', extraHtml = '', actionLabel = '', onAction = null }) => {
+    probeCard.hidden = false;
+    probeCard.className = `trn-probe-card is-${status === 'abnormal' ? 'abnormal' : 'normal'}`;
+    probeCard.innerHTML = `
+      <div class="trn-probe-head">
+        <div>
+          <div class="trn-probe-kicker">${kicker || '日常检修'}</div>
+          <div class="trn-probe-title">${title || ''}</div>
+        </div>
+        <button type="button" class="trn-icon-btn" id="trn-close-probe" aria-label="关闭弹窗">✕</button>
+      </div>
+      ${extraHtml}
+      <div class="trn-probe-val">${value || ''}</div>
+      ${hint ? `<div class="trn-probe-hint">${hint}</div>` : ''}
+      ${actionLabel ? `<button type="button" class="trn-btn trn-btn-primary trn-btn-block" id="trn-probe-action" style="margin-top:9px">${actionLabel}</button>` : ''}
+    `;
+    probeCard.querySelector('#trn-close-probe')?.addEventListener('click', () => {
+      probeCard.hidden = true;
+    });
+    if (actionLabel && typeof onAction === 'function') {
+      probeCard.querySelector('#trn-probe-action')?.addEventListener('click', () => onAction());
+    }
+  };
+
   return {
     setShowPartLabels: (on) => { showPartLabels = Boolean(on); },
     isShowPartLabels: () => showPartLabels,
     setActiveTool: (tool) => { activeTool = tool; },
+    setCustomModeHotspots: (enabled) => {
+      customModeHotspots = Boolean(enabled);
+      checkedPoints = new Set();
+      probeCard.hidden = true;
+    },
     setScenario: (sc) => {
       activeScenario = sc;
       checkedPoints = new Set();
@@ -287,6 +323,7 @@ export function createTestPointOverlay(layerEl, callbacks = {}) {
     },
     markChecked: (pointId) => { checkedPoints.add(pointId); },
     showProbeResult,
+    showActionCard,
     hideProbe: () => { probeCard.hidden = true; },
     update
   };

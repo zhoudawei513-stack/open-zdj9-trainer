@@ -14,7 +14,7 @@ export function createTutorAdapter(initialConfig = {}) {
 
   const getApiUrl = () => apiUrl;
 
-  const ask = async ({ scenario, flags, trace, mode = 'teach', userQuestion = '' }) => {
+  const ask = async ({ scenario, flags, trace, mode = 'teach', appMode = 'diagnosis', maintSteps = null, userQuestion = '' }) => {
     if (apiUrl && typeof fetch === 'function') {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 4000);
@@ -25,6 +25,7 @@ export function createTutorAdapter(initialConfig = {}) {
           signal: controller.signal,
           body: JSON.stringify({
             mode,
+            appMode,
             question: userQuestion,
             scenarioSummary: {
               scenarioId: scenario?.scenarioId,
@@ -50,7 +51,7 @@ export function createTutorAdapter(initialConfig = {}) {
       }
     }
 
-    const reply = askRuleTutor({ scenario, flags, userQuestion, mode });
+    const reply = askRuleTutor({ scenario, flags, userQuestion, mode, appMode, maintSteps });
     return { modeUsed: 'offline', reply };
   };
 

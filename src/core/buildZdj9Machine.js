@@ -213,7 +213,7 @@ export function buildZdj9Machine() {
   const wallT = 0.024;
 
   // [01] Cast-iron housing & DIN-rail terminal block
-  let handCrankSlideCoverRef;
+  let handCrankSlideCoverRef, handCrankPropRef;
   {
     const g = registerPart(getPartSpec('housing'));
 
@@ -331,6 +331,23 @@ export function buildZdj9Machine() {
     shutterHandle.rotation.x = Math.PI / 2;
     shutterHandle.position.set(0.018, 0.012, -0.018);
     handCrankSlideCoverRef.add(shutterHandle);
+
+    // 3D L-shaped hand crank (shown when inserted during maintenance)
+    handCrankPropRef = new THREE.Group();
+    handCrankPropRef.position.set(0.205, 0.072, -L / 2 - 0.016);
+    handCrankPropRef.visible = false;
+    const crankShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.010, 0.24, 14), machinedSteelMat);
+    crankShaft.rotation.x = Math.PI / 2;
+    crankShaft.position.z = -0.12;
+    handCrankPropRef.add(crankShaft);
+    const crankArm = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.17, 0.016), machinedSteelMat);
+    crankArm.position.set(0, 0.08, -0.235);
+    handCrankPropRef.add(crankArm);
+    const crankGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.11, 14), pedestalOrangeRedMat);
+    crankGrip.rotation.x = Math.PI / 2;
+    crankGrip.position.set(0, 0.16, -0.29);
+    handCrankPropRef.add(crankGrip);
+    g.add(handCrankPropRef);
 
     [-0.14, 0.14].forEach((hz) => {
       const lHook = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.048, 0.028), coverGrassGreenMat);
@@ -1112,6 +1129,18 @@ export function buildZdj9Machine() {
     contactsEngaged: true
   };
   let lastElapsed = 0;
+  let handCrankState = { inserted: false, spinAngle: 0 };
+
+  const setHandCrankState = ({ inserted = false, spinAngle = 0 } = {}) => {
+    handCrankState = { inserted: Boolean(inserted), spinAngle: Number(spinAngle || 0) };
+    if (handCrankPropRef) {
+      handCrankPropRef.visible = handCrankState.inserted;
+      handCrankPropRef.rotation.z = handCrankState.spinAngle;
+    }
+    if (handCrankSlideCoverRef) {
+      handCrankSlideCoverRef.position.y = handCrankState.inserted ? 0.122 : 0.072;
+    }
+  };
 
   lidHingePivot.rotation.z = -1.75;
 
@@ -1407,6 +1436,21 @@ export function buildZdj9Machine() {
     });
   };
 
+  const getMaintenanceLocalAnchor = (key) => {
+    const entry = partGroups.housing;
+    if (key === 'BOLT_MOUNT_FOOT') {
+      // Near-side visible mounting lug bolt
+      tempVec.set(-W / 2 - 0.042, -H / 2 + 0.06, L / 2 - 0.12);
+    } else if (key === 'HAND_CRANK_PORT') {
+      tempVec.set(0.205, 0.085, -L / 2 - 0.05);
+    } else {
+      tempVec.set(0, 0, 0);
+    }
+    if (entry?.group) entry.group.localToWorld(tempVec);
+    else machineRoot.localToWorld(tempVec);
+    return tempVec.clone();
+  };
+
   const update = (dt, elapsed = lastElapsed) => {
     lastElapsed = elapsed;
     const k = Math.min(1, dt * 6.5);
@@ -1469,6 +1513,8 @@ export function buildZdj9Machine() {
     isTrailFaultMode: () => trailFaultActive,
     setFaultHighlight,
     setScenarioKinematics,
+    setHandCrankState,
+    getMaintenanceLocalAnchor,
     selectPart,
     hoverPart,
     getSelectedPartId: () => selectedPartId,
