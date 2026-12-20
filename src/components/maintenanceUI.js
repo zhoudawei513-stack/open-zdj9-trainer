@@ -66,11 +66,14 @@ export function createMaintenanceUI(leftSlot, bottomSlot, scenarios, callbacks =
       </div>
       <div class="mnt-cam-grid-6">
         <button type="button" class="trn-mini-btn" data-mnt-cam="overview">总览</button>
-        <button type="button" class="trn-mini-btn" data-mnt-cam="cable_box">电缆盒</button>
+        <button type="button" class="trn-mini-btn" data-mnt-cam="cable_box">C盒</button>
+        <button type="button" class="trn-mini-btn" data-mnt-cam="d_cable_box">D盒</button>
         <button type="button" class="trn-mini-btn" data-mnt-cam="linkage">四杆</button>
         <button type="button" class="trn-mini-btn" data-mnt-cam="d_machine">D机</button>
+        <button type="button" class="trn-mini-btn" data-mnt-cam="frog">岔心</button>
         <button type="button" class="trn-mini-btn" data-mnt-cam="bolts">螺栓</button>
         <button type="button" class="trn-mini-btn" data-mnt-cam="crank">手摇孔</button>
+        <button type="button" class="trn-mini-btn" data-mnt-cam="top_inside">C机内</button>
       </div>
     </div>
 

@@ -460,12 +460,23 @@ export const MAINTENANCE_SCENARIOS = [
       }
     },
     cableBox: {
-      label: 'HZ-12 电缆终端盒',
+      label: 'C机 HZ-12 电缆终端盒',
       condition: '盒内干燥清洁，双排导轨端子紧固无锈蚀，绿板整流电阻与二极管状态正常',
       readings: {
         v_ac: { status: 'normal', value: '52.6 V AC', hint: '带载正常交流表示电压（标准 42–60 V AC）' },
         v_dc: { status: 'normal', value: '22.9 V DC', hint: '半波整流直流分量正常（标准 18–26 V DC）' },
         ohm: { status: 'normal', value: '1.2 kΩ', hint: '断电测表示回路阻抗正常' },
+        cont: { status: 'normal', value: '不蜂鸣（1.2 kΩ）', hint: '正常串联限流元件' },
+        diode: { status: 'normal', value: '0.58 V', hint: '整流二极管正向压降正常' }
+      }
+    },
+    dCableBox: {
+      label: 'D机 HZ-12 电缆终端盒',
+      condition: '每台转辙机独立配箱；D 机盒内干燥清洁，Wago 端子排与双电阻整流板完好',
+      readings: {
+        v_ac: { status: 'normal', value: '52.4 V AC', hint: 'D 机带载正常交流表示电压（标准 42–60 V AC）' },
+        v_dc: { status: 'normal', value: '22.8 V DC', hint: 'D 机半波整流直流分量正常（标准 18–26 V DC）' },
+        ohm: { status: 'normal', value: '1.2 kΩ', hint: '断电测 D 机表示回路阻抗正常' },
         cont: { status: 'normal', value: '不蜂鸣（1.2 kΩ）', hint: '正常串联限流元件' },
         diode: { status: 'normal', value: '0.58 V', hint: '整流二极管正向压降正常' }
       }

@@ -10,8 +10,8 @@ export function askRuleTutor({ scenario, flags, userQuestion = '', mode = 'teach
     if (q.includes('优先级') || q.includes('顺序') || q.includes('开程') || q.includes('假开程') || q.includes('框架') || q.includes('顶铁') || q.includes('三道缝')) {
       return '道岔调整铁律（严禁倒序）：先工务（框架尺寸/顶铁<1.5mm/滑床板无吊空/三道缝）→ 0级开程(C机160±3mm/D机70±3mm) → 0.5级密贴长度(尖端≤0.2mm/中段≤1mm防假开程) → 1级2/4mm安全试验 → 1.5级摩擦力(5.0–5.6kN) → 2级反弹 → 3级宏观密贴 → 4级表示缺口。开程不达标，暂停一切后续调整！';
     }
-    if (q.includes('d机') || q.includes('二牵') || q.includes('6mm') || q.includes('70') || q.includes('刨切点') || q.includes('同步')) {
-      return 'D 机（第二牵引点）标准：基于 150mm 动程，开程 70±3 mm、表示缺口 4±0.5 mm、摩擦力 7.6–8.2 kN、刨切点执行 6 mm 不锁闭试验，允许轻微反弹。协同逻辑：C 机为主力先动锁闭，D 机辅助后随防中部反弹；若 D 机开程偏大则滞后拖曳，偏小则提前到位增大 C 机负荷。';
+    if (q.includes('d机') || q.includes('二牵') || q.includes('挤脱') || q.includes('6mm') || q.includes('70') || q.includes('刨切点') || q.includes('同步') || q.includes('岔心')) {
+      return 'C 机与 D 机外形架构一致且同向安装，D 机位于 C 机后方（远离尖轨尖端朝向岔心方向），每台转辙机各配独立 HZ-12 电缆盒。核心结构差异：C 机（一牵）为不可挤型，不装挤脱器；D 机（二牵）为可挤型，中央集成 28±2 kN 挤脱器总成！D 机标准：开程 70±3 mm、缺口 4±0.5 mm、摩擦力 7.6–8.2 kN、刨切点 6 mm 不锁闭。';
     }
     if (q.includes('拉力') || q.includes('测力') || q.includes('fy-15k') || q.includes('15mm') || q.includes('压母') || q.includes('止动') || q.includes('摩擦') || q.includes('kn')) {
       return '独立【FY-15K 拉力测试仪】（与 287C 万用表为两块完全独立的仪表）操作规程：① 先断开遮断器，在牵引点夹入 15mm 障碍物并挂装传感器（带电夹入将触发安全红线扣 15 分）；② 恢复带电做正/反向空转测力；③ 对照标准（C机 5.0–5.6 kN / D机 7.6–8.2 kN，正反差 ≤0.6 kN，首稳差 ≤0.8 kN，转换阻力 ≤4.0 kN）；④ 超差时拆止动卡板标调摩擦压母复测，最后撤除障碍物！';

@@ -6,7 +6,7 @@ import { buildZdj9Machine } from './buildZdj9Machine.js';
  */
 export function createZdj9ModelAdapter(options = {}) {
   const source = options.source || 'procedural';
-  let activeModel = buildZdj9Machine();
+  let activeModel = buildZdj9Machine(options);
   let activeSource = 'procedural';
 
   const loadGlb = async (url, { dracoDecoderPath = null, onLoadMap = null } = {}) => {

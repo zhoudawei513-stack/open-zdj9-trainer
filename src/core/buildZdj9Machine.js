@@ -9,7 +9,7 @@ import { ZDJ9_PARTS } from '../data/zdj9PartsData.js';
  * All markings and descriptions are neutral educational labels.
  */
 
-function createLidTexture() {
+function createLidTexture(lidText = 'Z D J 9') {
   const c = document.createElement('canvas');
   c.width = 1024;
   c.height = 768;
@@ -42,14 +42,14 @@ function createLidTexture() {
   ctx.textBaseline = 'middle';
 
   ctx.fillStyle = 'rgba(72, 80, 92, 0.65)';
-  ctx.fillText('Z D J 9', 4, 5);
+  ctx.fillText(lidText, 4, 5);
   ctx.fillStyle = 'rgba(242, 246, 252, 0.85)';
-  ctx.fillText('Z D J 9', -3, -3);
+  ctx.fillText(lidText, -3, -3);
   ctx.fillStyle = '#b9c1cc';
-  ctx.fillText('Z D J 9', 0, 0);
+  ctx.fillText(lidText, 0, 0);
   ctx.strokeStyle = 'rgba(78, 88, 102, 0.55)';
   ctx.lineWidth = 3.5;
-  ctx.strokeText('Z D J 9', 0, 0);
+  ctx.strokeText(lidText, 0, 0);
   ctx.restore();
 
   const tex = new THREE.CanvasTexture(c);
@@ -108,9 +108,14 @@ function createMotorNameplateTexture() {
   return tex;
 }
 
-export function buildZdj9Machine() {
+export function buildZdj9Machine(options = {}) {
+  const variant = options.variant === 'D' ? 'D' : 'C';
+  const hasTrailingProtector =
+    options.hasTrailingProtector !== undefined ? Boolean(options.hasTrailingProtector) : variant === 'D';
+  const lidLabel = options.lidLabel || (variant === 'D' ? 'Z D J 9 - D' : 'Z D J 9 - C');
+
   const machineRoot = new THREE.Group();
-  machineRoot.name = 'ZDJ9_Procedural_Assembly';
+  machineRoot.name = `ZDJ9_${variant}_Procedural_Assembly`;
 
   // 1. Industrial PBR material palette
   const housingCharcoalMat = new THREE.MeshStandardMaterial({ color: 0x373e48, roughness: 0.52, metalness: 0.62 });
@@ -416,7 +421,7 @@ export function buildZdj9Machine() {
     g.add(lidHingePivot);
 
     const lidTopMat = new THREE.MeshStandardMaterial({
-      map: createLidTexture(),
+      map: createLidTexture(lidLabel),
       roughness: 0.33,
       metalness: 0.64
     });
@@ -793,45 +798,64 @@ export function buildZdj9Machine() {
       swRoot.add(footBolt);
     });
 
-    const trailCylinder = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.046, 0.096, 24), pedestalOrangeRedMat);
-    trailCylinder.position.set(0.040, 0.024, 0.0);
-    trailCylinder.userData._isXrayPedestal = true;
-    swRoot.add(trailCylinder);
+    if (hasTrailingProtector) {
+      // D-machine (trailable): full central 28kN trailing protector assembly (挤脱器总成)
+      const trailCylinder = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.046, 0.096, 24), pedestalOrangeRedMat);
+      trailCylinder.position.set(0.040, 0.024, 0.0);
+      trailCylinder.userData._isXrayPedestal = true;
+      swRoot.add(trailCylinder);
 
-    for (let d = 0; d < 9; d++) {
-      const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.024, 0.007, 16), discSpringGreenMat);
-      disc.position.set(0.040, -0.014 + d * 0.0085, 0.0);
-      swRoot.add(disc);
+      for (let d = 0; d < 9; d++) {
+        const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.024, 0.007, 16), discSpringGreenMat);
+        disc.position.set(0.040, -0.014 + d * 0.0085, 0.0);
+        swRoot.add(disc);
+      }
+
+      const bigAdjustNut = new THREE.Mesh(new THREE.CylinderGeometry(0.030, 0.030, 0.018, 6), brassGoldMat);
+      bigAdjustNut.position.set(0.040, 0.076, 0.0);
+      swRoot.add(bigAdjustNut);
+
+      const fixedRedPaintLine = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.004, 0.005), redPaintMarkMat);
+      fixedRedPaintLine.position.set(0.062, 0.084, 0.0);
+      swRoot.add(fixedRedPaintLine);
+
+      trailPlungerGroupRef = new THREE.Group();
+      trailPlungerGroupRef.position.set(0.040, 0.0, 0.0);
+      swRoot.add(trailPlungerGroupRef);
+
+      const blackPlunger = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.017, 0.165, 18), darkHardSteelMat);
+      blackPlunger.position.y = 0.004;
+      trailPlungerGroupRef.add(blackPlunger);
+
+      const bottomRoller = new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.010, 0.030, 14), machinedSteelMat);
+      bottomRoller.rotation.z = Math.PI / 2;
+      bottomRoller.position.y = -0.078;
+      trailPlungerGroupRef.add(bottomRoller);
+
+      const plungerRedPaintLine = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.004, 0.005), redPaintMarkMat);
+      plungerRedPaintLine.position.set(0.012, 0.086, 0.0);
+      trailPlungerGroupRef.add(plungerRedPaintLine);
+
+      verticalPushRodRef = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.095, 10), snapBlueMat);
+      verticalPushRodRef.position.set(0.016, -0.028, 0.068);
+      swRoot.add(verticalPushRodRef);
+    } else {
+      // C-machine (non-trailable): rigid low-profile mounting bridge block (NO 挤脱器)
+      const rigidSeat = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.030, 0.088), pedestalOrangeRedMat);
+      rigidSeat.position.set(0.040, -0.002, 0.0);
+      rigidSeat.userData._isXrayPedestal = true;
+      swRoot.add(rigidSeat);
+      const rigidCap = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.010, 0.092), darkHardSteelMat);
+      rigidCap.position.set(0.040, 0.018, 0.0);
+      swRoot.add(rigidCap);
+      [[-0.022, -0.030], [0.022, -0.030], [-0.022, 0.030], [0.022, 0.030]].forEach(([bx, bz]) => {
+        const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.0065, 0.0065, 0.012, 6), brassGoldMat);
+        bolt.position.set(0.040 + bx, 0.028, bz);
+        swRoot.add(bolt);
+      });
+      trailPlungerGroupRef = null;
+      verticalPushRodRef = null;
     }
-
-    const bigAdjustNut = new THREE.Mesh(new THREE.CylinderGeometry(0.030, 0.030, 0.018, 6), brassGoldMat);
-    bigAdjustNut.position.set(0.040, 0.076, 0.0);
-    swRoot.add(bigAdjustNut);
-
-    const fixedRedPaintLine = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.004, 0.005), redPaintMarkMat);
-    fixedRedPaintLine.position.set(0.062, 0.084, 0.0);
-    swRoot.add(fixedRedPaintLine);
-
-    trailPlungerGroupRef = new THREE.Group();
-    trailPlungerGroupRef.position.set(0.040, 0.0, 0.0);
-    swRoot.add(trailPlungerGroupRef);
-
-    const blackPlunger = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.017, 0.165, 18), darkHardSteelMat);
-    blackPlunger.position.y = 0.004;
-    trailPlungerGroupRef.add(blackPlunger);
-
-    const bottomRoller = new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.010, 0.030, 14), machinedSteelMat);
-    bottomRoller.rotation.z = Math.PI / 2;
-    bottomRoller.position.y = -0.078;
-    trailPlungerGroupRef.add(bottomRoller);
-
-    const plungerRedPaintLine = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.004, 0.005), redPaintMarkMat);
-    plungerRedPaintLine.position.set(0.012, 0.086, 0.0);
-    trailPlungerGroupRef.add(plungerRedPaintLine);
-
-    verticalPushRodRef = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.095, 10), snapBlueMat);
-    verticalPushRodRef.position.set(0.016, -0.028, 0.068);
-    swRoot.add(verticalPushRodRef);
 
     [-0.132, 0.132].forEach((fz, fIdx) => {
       const frameUnit = new THREE.Group();
@@ -1056,119 +1080,161 @@ export function buildZdj9Machine() {
     intLinkRodMoverRef = new THREE.Group();
     g.add(intLinkRodMoverRef);
 
-    // Rod 1: 尖端杆 (cylindrical bar between two switch blades with angled 尖端铁 lugs)
-    const tipRodX = -0.055;
-    const tipRodY = -0.036;
-    const tipRod = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.62, 16), machinedSteelMat);
-    tipRod.rotation.x = Math.PI / 2;
-    tipRod.position.set(tipRodX, tipRodY, 0.86);
-    intLinkRodMoverRef.add(tipRod);
+    if (variant === 'D') {
+      // D-machine (2nd traction point): 第二连接杆 + 第二牵引点动作连接杆 + 表示连接杆 (no tip rod 尖端杆)
+      const conn2X = 0.048;
+      const conn2Y = -0.044;
+      const secondConnBar = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.022, 0.64), housingCharcoalMat);
+      secondConnBar.position.set(conn2X, conn2Y, 0.88);
+      intLinkRodMoverRef.add(secondConnBar);
 
-    // Center threaded adjusting sleeve & dual lock nuts on tip rod
-    const tipSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.088, 6), housingCharcoalMat);
-    tipSleeve.rotation.x = Math.PI / 2;
-    tipSleeve.position.set(tipRodX, tipRodY, 0.86);
-    intLinkRodMoverRef.add(tipSleeve);
-    [0.808, 0.912].forEach((nz) => {
-      const nut = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.020, 0.012, 6), brassGoldMat);
-      nut.rotation.x = Math.PI / 2;
-      nut.position.set(tipRodX, tipRodY, nz);
-      intLinkRodMoverRef.add(nut);
-    });
+      [0.60, 1.16].forEach((wz) => {
+        const endClamp = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.032, 0.046), machinedSteelMat);
+        endClamp.position.set(conn2X, conn2Y, wz);
+        intLinkRodMoverRef.add(endClamp);
+      });
 
-    // Left & right angled 尖端铁 bolted to switch blades
-    [0.58, 1.14].forEach((wz, idx) => {
-      const sign = idx === 0 ? -1 : 1;
-      const tipIronBase = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.040, 0.036), machinedSteelMat);
-      tipIronBase.position.set(tipRodX, tipRodY, wz + sign * 0.018);
-      intLinkRodMoverRef.add(tipIronBase);
-      const tipIronArm = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.054, 0.068), housingCharcoalMat);
-      tipIronArm.position.set(tipRodX + 0.026, tipRodY, wz + sign * 0.028);
-      intLinkRodMoverRef.add(tipIronArm);
-      const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.056, 10), safetyYellowMat);
-      pin.position.set(tipRodX, tipRodY + 0.008, wz);
-      intLinkRodMoverRef.add(pin);
-    });
+      const dAdjRod = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.50, 14), machinedSteelMat);
+      dAdjRod.rotation.x = Math.PI / 2;
+      dAdjRod.position.set(0.028, -0.048, 0.68);
+      intLinkRodMoverRef.add(dAdjRod);
 
-    // Rod 2: 第一连接杆 (flat rectangular steel bar parallel behind tip rod)
-    const conn1X = 0.115;
-    const conn1Y = -0.044;
-    const firstConnBar = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.024, 0.64), housingCharcoalMat);
-    firstConnBar.position.set(conn1X, conn1Y, 0.86);
-    intLinkRodMoverRef.add(firstConnBar);
+      const dInsul = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.034, 0.12), insulPurpleMat);
+      dInsul.position.set(0.028, -0.048, 0.66);
+      intLinkRodMoverRef.add(dInsul);
 
-    [0.58, 1.14].forEach((wz) => {
-      const endClamp = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.034, 0.048), machinedSteelMat);
-      endClamp.position.set(conn1X, conn1Y, wz);
-      intLinkRodMoverRef.add(endClamp);
-    });
-    // Vertical clamping studs + yellow cotter pins along first connecting rod
-    [0.74, 0.82, 0.90, 0.98].forEach((sz) => {
-      const stud = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.042, 6), machinedSteelMat);
-      stud.position.set(conn1X, conn1Y + 0.008, sz);
-      intLinkRodMoverRef.add(stud);
-      const cotter = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.0035, 0.0035), safetyYellowMat);
-      cotter.position.set(conn1X, conn1Y + 0.028, sz);
-      intLinkRodMoverRef.add(cotter);
-    });
+      [0.54, 0.78].forEach((nz) => {
+        const hexNut = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.020, 0.013, 6), brassGoldMat);
+        hexNut.rotation.x = Math.PI / 2;
+        hexNut.position.set(0.028, -0.048, nz);
+        intLinkRodMoverRef.add(hexNut);
+      });
 
-    // 立式杆架 (Vertical bracket bridging 第一连接杆 to 密贴调整杆)
-    const verticalBracket = new THREE.Mesh(new THREE.BoxGeometry(0.118, 0.052, 0.068), darkHardSteelMat);
-    verticalBracket.position.set(0.072, -0.044, 0.86);
-    intLinkRodMoverRef.add(verticalBracket);
+      nearIndTieRef = new THREE.Mesh(new THREE.CylinderGeometry(0.0095, 0.0095, 0.24, 12), machinedSteelMat);
+      nearIndTieRef.rotation.x = Math.PI / 2;
+      nearIndTieRef.position.set(-0.105, -0.044, 0.58);
+      g.add(nearIndTieRef);
 
-    // Rod 3: 密贴调整杆 (Connects ZDJ9 动作杆 fork at x=0.028 to vertical bracket)
-    const adjRodBar = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.56, 16), machinedSteelMat);
-    adjRodBar.rotation.x = Math.PI / 2;
-    adjRodBar.position.set(0.028, -0.048, 0.72);
-    intLinkRodMoverRef.add(adjRodBar);
+      farIndTieRef = new THREE.Mesh(new THREE.CylinderGeometry(0.0095, 0.0095, 0.56, 12), machinedSteelMat);
+      farIndTieRef.rotation.x = Math.PI / 2;
+      farIndTieRef.position.set(-0.105, -0.014, 0.72);
+      g.add(farIndTieRef);
+    } else {
+      // C-machine (1st traction point): authentic 4-rod tip linkage
+      // Rod 1: 尖端杆 (cylindrical bar between two switch blades with angled 尖端铁 lugs)
+      const tipRodX = -0.055;
+      const tipRodY = -0.036;
+      const tipRod = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.62, 16), machinedSteelMat);
+      tipRod.rotation.x = Math.PI / 2;
+      tipRod.position.set(tipRodX, tipRodY, 0.86);
+      intLinkRodMoverRef.add(tipRod);
 
-    // Center insulated joint sleeve + 4 clamping bolts + yellow cotter pins
-    const insulSleeve = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.038, 0.14), insulPurpleMat);
-    insulSleeve.position.set(0.028, -0.048, 0.68);
-    intLinkRodMoverRef.add(insulSleeve);
+      // Center threaded adjusting sleeve & dual lock nuts on tip rod
+      const tipSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.088, 6), housingCharcoalMat);
+      tipSleeve.rotation.x = Math.PI / 2;
+      tipSleeve.position.set(tipRodX, tipRodY, 0.86);
+      intLinkRodMoverRef.add(tipSleeve);
+      [0.808, 0.912].forEach((nz) => {
+        const nut = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.020, 0.012, 6), brassGoldMat);
+        nut.rotation.x = Math.PI / 2;
+        nut.position.set(tipRodX, tipRodY, nz);
+        intLinkRodMoverRef.add(nut);
+      });
 
-    [-0.046, -0.015, 0.015, 0.046].forEach((sz) => {
-      const vBolt = new THREE.Mesh(new THREE.CylinderGeometry(0.0052, 0.0052, 0.052, 6), machinedSteelMat);
-      vBolt.position.set(0.028, -0.044, 0.68 + sz);
-      intLinkRodMoverRef.add(vBolt);
-      const yPin = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.0035, 0.0035), safetyYellowMat);
-      yPin.position.set(0.028, -0.017, 0.68 + sz);
-      intLinkRodMoverRef.add(yPin);
-    });
+      // Left & right angled 尖端铁 bolted to switch blades
+      [0.58, 1.14].forEach((wz, idx) => {
+        const sign = idx === 0 ? -1 : 1;
+        const tipIronBase = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.040, 0.036), machinedSteelMat);
+        tipIronBase.position.set(tipRodX, tipRodY, wz + sign * 0.018);
+        intLinkRodMoverRef.add(tipIronBase);
+        const tipIronArm = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.054, 0.068), housingCharcoalMat);
+        tipIronArm.position.set(tipRodX + 0.026, tipRodY, wz + sign * 0.028);
+        intLinkRodMoverRef.add(tipIronArm);
+        const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.056, 10), safetyYellowMat);
+        pin.position.set(tipRodX, tipRodY + 0.008, wz);
+        intLinkRodMoverRef.add(pin);
+      });
 
-    // Dual hex close-fit adjusting lock nuts & insulated washer
-    [0.54, 0.60, 0.81, 0.91].forEach((nz) => {
-      const hexNut = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.014, 6), brassGoldMat);
-      hexNut.rotation.x = Math.PI / 2;
-      hexNut.position.set(0.028, -0.048, nz);
-      intLinkRodMoverRef.add(hexNut);
-    });
-    const insulWasher = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.021, 0.008, 16), safetyYellowMat);
-    insulWasher.rotation.x = Math.PI / 2;
-    insulWasher.position.set(0.028, -0.048, 0.575);
-    intLinkRodMoverRef.add(insulWasher);
+      // Rod 2: 第一连接杆 (flat rectangular steel bar parallel behind tip rod)
+      const conn1X = 0.115;
+      const conn1Y = -0.044;
+      const firstConnBar = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.024, 0.64), housingCharcoalMat);
+      firstConnBar.position.set(conn1X, conn1Y, 0.86);
+      intLinkRodMoverRef.add(firstConnBar);
 
-    // 舌铁 (Tongue iron lug linking 尖端杆 center to 表示连接杆)
-    const tongueIron = new THREE.Mesh(new THREE.BoxGeometry(0.078, 0.026, 0.062), machinedSteelMat);
-    tongueIron.position.set(-0.080, -0.028, 0.86);
-    intLinkRodMoverRef.add(tongueIron);
+      [0.58, 1.14].forEach((wz) => {
+        const endClamp = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.034, 0.048), machinedSteelMat);
+        endClamp.position.set(conn1X, conn1Y, wz);
+        intLinkRodMoverRef.add(endClamp);
+      });
+      // Vertical clamping studs + yellow cotter pins along first connecting rod
+      [0.74, 0.82, 0.90, 0.98].forEach((sz) => {
+        const stud = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.042, 6), machinedSteelMat);
+        stud.position.set(conn1X, conn1Y + 0.008, sz);
+        intLinkRodMoverRef.add(stud);
+        const cotter = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.0035, 0.0035), safetyYellowMat);
+        cotter.position.set(conn1X, conn1Y + 0.028, sz);
+        intLinkRodMoverRef.add(cotter);
+      });
 
-    // Rod 4: 表示连接杆 (dual parallel indication connecting tie rods aligned to x=-0.105)
-    nearIndTieRef = new THREE.Mesh(new THREE.CylinderGeometry(0.0095, 0.0095, 0.24, 12), machinedSteelMat);
-    nearIndTieRef.rotation.x = Math.PI / 2;
-    nearIndTieRef.position.set(-0.105, -0.044, 0.58);
-    g.add(nearIndTieRef);
+      // 立式杆架 (Vertical bracket bridging 第一连接杆 to 密贴调整杆)
+      const verticalBracket = new THREE.Mesh(new THREE.BoxGeometry(0.118, 0.052, 0.068), darkHardSteelMat);
+      verticalBracket.position.set(0.072, -0.044, 0.86);
+      intLinkRodMoverRef.add(verticalBracket);
 
-    farIndTieRef = new THREE.Mesh(new THREE.CylinderGeometry(0.0095, 0.0095, 0.56, 12), machinedSteelMat);
-    farIndTieRef.rotation.x = Math.PI / 2;
-    farIndTieRef.position.set(-0.105, -0.014, 0.72);
-    g.add(farIndTieRef);
+      // Rod 3: 密贴调整杆 (Connects ZDJ9 动作杆 fork at x=0.028 to vertical bracket)
+      const adjRodBar = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.56, 16), machinedSteelMat);
+      adjRodBar.rotation.x = Math.PI / 2;
+      adjRodBar.position.set(0.028, -0.048, 0.72);
+      intLinkRodMoverRef.add(adjRodBar);
 
-    const indCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.036, 6), brassGoldMat);
-    indCollar.rotation.x = Math.PI / 2;
-    indCollar.position.set(-0.105, -0.014, 0.66);
-    intLinkRodMoverRef.add(indCollar);
+      // Center insulated joint sleeve + 4 clamping bolts + yellow cotter pins
+      const insulSleeve = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.038, 0.14), insulPurpleMat);
+      insulSleeve.position.set(0.028, -0.048, 0.68);
+      intLinkRodMoverRef.add(insulSleeve);
+
+      [-0.046, -0.015, 0.015, 0.046].forEach((sz) => {
+        const vBolt = new THREE.Mesh(new THREE.CylinderGeometry(0.0052, 0.0052, 0.052, 6), machinedSteelMat);
+        vBolt.position.set(0.028, -0.044, 0.68 + sz);
+        intLinkRodMoverRef.add(vBolt);
+        const yPin = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.0035, 0.0035), safetyYellowMat);
+        yPin.position.set(0.028, -0.017, 0.68 + sz);
+        intLinkRodMoverRef.add(yPin);
+      });
+
+      // Dual hex close-fit adjusting lock nuts & insulated washer
+      [0.54, 0.60, 0.81, 0.91].forEach((nz) => {
+        const hexNut = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.014, 6), brassGoldMat);
+        hexNut.rotation.x = Math.PI / 2;
+        hexNut.position.set(0.028, -0.048, nz);
+        intLinkRodMoverRef.add(hexNut);
+      });
+      const insulWasher = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.021, 0.008, 16), safetyYellowMat);
+      insulWasher.rotation.x = Math.PI / 2;
+      insulWasher.position.set(0.028, -0.048, 0.575);
+      intLinkRodMoverRef.add(insulWasher);
+
+      // 舌铁 (Tongue iron lug linking 尖端杆 center to 表示连接杆)
+      const tongueIron = new THREE.Mesh(new THREE.BoxGeometry(0.078, 0.026, 0.062), machinedSteelMat);
+      tongueIron.position.set(-0.080, -0.028, 0.86);
+      intLinkRodMoverRef.add(tongueIron);
+
+      // Rod 4: 表示连接杆 (dual parallel indication connecting tie rods aligned to x=-0.105)
+      nearIndTieRef = new THREE.Mesh(new THREE.CylinderGeometry(0.0095, 0.0095, 0.24, 12), machinedSteelMat);
+      nearIndTieRef.rotation.x = Math.PI / 2;
+      nearIndTieRef.position.set(-0.105, -0.044, 0.58);
+      g.add(nearIndTieRef);
+
+      farIndTieRef = new THREE.Mesh(new THREE.CylinderGeometry(0.0095, 0.0095, 0.56, 12), machinedSteelMat);
+      farIndTieRef.rotation.x = Math.PI / 2;
+      farIndTieRef.position.set(-0.105, -0.014, 0.72);
+      g.add(farIndTieRef);
+
+      const indCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.036, 6), brassGoldMat);
+      indCollar.rotation.x = Math.PI / 2;
+      indCollar.position.set(-0.105, -0.014, 0.66);
+      intLinkRodMoverRef.add(indCollar);
+    }
   }
 
   finalizePartMeshes();
@@ -1560,8 +1626,28 @@ export function buildZdj9Machine() {
     });
   };
 
+  const setClutchSlipHighlight = (active, dt = 0.016) => {
+    const entry = partGroups.clutch;
+    if (active && clutchRotGroupRef) {
+      clutchRotGroupRef.rotation.z += dt * 16.0;
+    }
+    if (!entry) return;
+    entry.meshes.forEach((m) => {
+      if (!m.material || !m.material.emissive) return;
+      if (active) {
+        m.material.emissive.setHex(0xf97316);
+        m.material.emissiveIntensity = 0.42 + Math.sin(lastElapsed * 22.0) * 0.28;
+      } else {
+        m.material.emissive.setHex(m.userData._baseEmissiveHex || 0x000000);
+        m.material.emissiveIntensity = m.userData._baseEmissiveInt || 0;
+      }
+    });
+  };
+
   return {
     root: machineRoot,
+    variant,
+    hasTrailingProtector,
     partPickMeshes,
     setStructuralMode,
     setExplodeRatio,
@@ -1578,6 +1664,7 @@ export function buildZdj9Machine() {
     setTrailFaultMode,
     isTrailFaultMode: () => trailFaultActive,
     setFaultHighlight,
+    setClutchSlipHighlight,
     setScenarioKinematics,
     setHandCrankState,
     getMaintenanceLocalAnchor,

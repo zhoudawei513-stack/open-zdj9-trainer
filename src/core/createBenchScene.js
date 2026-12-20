@@ -2,116 +2,95 @@ import * as THREE from 'three';
 import { createZdj9ModelAdapter } from './zdj9ModelAdapter.js';
 
 /**
- * Lightweight standalone industrial training bench scene (zero exhibition bloat).
- * Contains steel workbench, 5 sleepers, stock rails, movable switch blades,
- * dwarf signal head, studio three-point lighting, and camera presets.
+ * Extended single-turnout outdoor signaling training scene:
+ *  - Identical-orientation 12-assembly ZDJ9 C-machine (1st traction, NO trailing protector)
+ *    and ZDJ9 D-machine (2nd traction, behind C toward frog, WITH central 28kN trailing protector)
+ *  - Dedicated HZ-12 waterproof cable terminal box for EACH machine (dual Wago strips,
+ *    grounding busbar, green twin-resistor/dual-diode PCB)
+ *  - Concrete walkway + ballast roadbed + recessed concrete machine pits
+ *  - 7.5 m extended straight main rails, tapered movable switch blades, curved diverging
+ *    branch rails, and full frog/crossing (岔心/辙叉) with wing rails & guard rails.
  */
 export const CAMERA_PRESETS = {
   overview: {
     label: '总览视角',
-    pos: [-1.45, 1.38, 1.25],
-    target: [0.02, 0.90, -0.02]
+    pos: [-2.05, 2.32, 2.95],
+    target: [0.30, 0.88, -1.18]
   },
   top_inside: {
-    label: '机内俯视',
-    pos: [-0.36, 1.72, 0.56],
-    target: [-0.08, 0.92, 0.44]
+    label: 'C机内腔',
+    pos: [-0.46, 1.72, 0.72],
+    target: [-0.48, 0.92, 0.52]
   },
   gap_closeup: {
     label: '缺口特写',
-    pos: [-0.72, 1.22, 0.64],
-    target: [-0.02, 0.93, 0.34]
+    pos: [-0.90, 1.24, 0.92],
+    target: [-0.36, 0.93, 0.52]
   },
   exploded: {
     label: '爆炸全景',
-    pos: [-1.62, 1.50, 1.32],
-    target: [0.02, 1.02, 0.04]
+    pos: [-1.62, 1.58, 1.72],
+    target: [-0.30, 1.02, 0.52]
   },
   cable_box: {
-    label: 'HZ-12 电缆盒',
-    pos: [-0.68, 1.48, 1.08],
-    target: [-0.46, 0.89, 0.76]
+    label: 'C机电缆盒',
+    pos: [-0.74, 1.48, 1.54],
+    target: [-0.52, 0.89, 1.22]
+  },
+  d_cable_box: {
+    label: 'D机电缆盒',
+    pos: [-0.74, 1.48, -1.06],
+    target: [-0.52, 0.89, -1.38]
   },
   linkage: {
     label: '四杆连接',
-    pos: [0.16, 1.46, 0.62],
-    target: [0.38, 0.92, -0.14]
+    pos: [0.18, 1.48, 1.24],
+    target: [0.38, 0.92, 0.52]
   },
   d_machine: {
     label: 'D机二牵',
-    pos: [-0.46, 1.56, -1.68],
-    target: [-0.02, 0.92, -0.82]
+    pos: [-1.36, 1.58, 0.16],
+    target: [-0.36, 0.94, -0.68]
+  },
+  frog: {
+    label: '道岔岔心',
+    pos: [-0.78, 2.28, -1.48],
+    target: [0.82, 0.88, -3.72]
   },
   bolts: {
     label: '螺栓检查',
-    pos: [-1.18, 1.38, 0.56],
-    target: [-0.22, 0.90, -0.10]
+    pos: [-1.18, 1.38, 1.26],
+    target: [-0.15, 0.90, 0.52]
   },
   crank: {
     label: '手摇孔',
-    pos: [-1.72, 1.26, -0.34],
-    target: [-0.88, 1.01, -0.34]
+    pos: [-1.74, 1.26, 0.32],
+    target: [-0.90, 1.01, 0.32]
   }
 };
 
-function createDLidTexture() {
+function createHz12LidTexture(text = 'HZ-12') {
   const c = document.createElement('canvas');
   c.width = 512;
   c.height = 512;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#b9c4d1';
-  ctx.fillRect(0, 0, 512, 512);
-  ctx.strokeStyle = 'rgba(58, 70, 86, 0.48)';
-  ctx.lineWidth = 14;
-  ctx.strokeRect(24, 24, 464, 464);
-  ctx.strokeStyle = 'rgba(240, 246, 255, 0.55)';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(36, 36, 440, 440);
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = '800 66px "Segoe UI", Arial, sans-serif';
-  ctx.fillStyle = '#1e293b';
-  ctx.fillText('ZDJ9-D', 256, 214);
-  ctx.font = '700 48px "Microsoft YaHei", "Segoe UI", sans-serif';
-  ctx.fillStyle = '#c2410c';
-  ctx.fillText('第二牵引点', 256, 304);
-  ctx.font = '700 28px Consolas, monospace';
-  ctx.fillStyle = '#334155';
-  ctx.fillText('70±3mm · 6mm · 4±0.5mm', 256, 382);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function createHz12LidTexture() {
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 512;
-  const ctx = c.getContext('2d');
-
   ctx.fillStyle = '#363d48';
   ctx.fillRect(0, 0, 512, 512);
-
-  // Subtle cast texture border
-  ctx.strokeStyle = 'rgba(20, 24, 30, 0.7)';
+  ctx.strokeStyle = 'rgba(20, 24, 30, 0.72)';
   ctx.lineWidth = 20;
   ctx.strokeRect(20, 20, 472, 472);
-
-  ctx.strokeStyle = 'rgba(130, 142, 160, 0.25)';
+  ctx.strokeStyle = 'rgba(130, 142, 160, 0.26)';
   ctx.lineWidth = 6;
   ctx.strokeRect(48, 48, 416, 416);
-
-  // Embossed neutral "HZ-12" label (no vendor logo)
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = '800 84px "Segoe UI", Arial, sans-serif';
+  ctx.font = '800 72px "Segoe UI", Arial, sans-serif';
   ctx.fillStyle = 'rgba(18, 22, 28, 0.85)';
-  ctx.fillText('HZ-12', 259, 259);
+  ctx.fillText(text, 259, 259);
   ctx.fillStyle = 'rgba(128, 138, 154, 0.75)';
-  ctx.fillText('HZ-12', 253, 253);
-  ctx.fillStyle = '#47505e';
-  ctx.fillText('HZ-12', 256, 256);
-
+  ctx.fillText(text, 253, 253);
+  ctx.fillStyle = '#4c5666';
+  ctx.fillText(text, 256, 256);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -148,179 +127,263 @@ function createWagoStripLabelTexture(startNum) {
 
 export function createBenchScene(scene) {
   const root = new THREE.Group();
-  root.name = 'ZDJ9_Training_Bench_Scene';
+  root.name = 'ZDJ9_Turnout_Outdoor_Scene';
   scene.add(root);
 
   scene.background = new THREE.Color(0x0a1019);
-  scene.fog = new THREE.Fog(0x0a1019, 6.5, 18.0);
+  scene.fog = new THREE.Fog(0x0a1019, 14.0, 36.0);
 
-  // Subtle industrial floor & reference grid
-  const floorGeo = new THREE.PlaneGeometry(24, 24);
-  const floorMat = new THREE.MeshStandardMaterial({
-    color: 0x0d1420,
-    roughness: 0.88,
-    metalness: 0.14
-  });
-  const floor = new THREE.Mesh(floorGeo, floorMat);
+  // Extended industrial ground plane & grid
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(36, 36),
+    new THREE.MeshStandardMaterial({ color: 0x0d1420, roughness: 0.90, metalness: 0.12 })
+  );
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   root.add(floor);
 
-  const grid = new THREE.GridHelper(16, 32, 0x24374f, 0x162233);
+  const grid = new THREE.GridHelper(28, 56, 0x24374f, 0x152233);
   grid.position.y = 0.002;
   root.add(grid);
 
-  // Studio three-point lighting for crisp metallic readability
-  const hemiLight = new THREE.HemisphereLight(0xdcebff, 0x1a2230, 0.95);
-  scene.add(hemiLight);
+  // Three-point studio outdoor lighting covering the full 7.5m turnout
+  scene.add(new THREE.HemisphereLight(0xdcebff, 0x1e2636, 1.05));
 
   const keyLight = new THREE.DirectionalLight(0xffffff, 1.9);
-  keyLight.position.set(-2.6, 4.4, 2.8);
+  keyLight.position.set(-3.2, 6.2, 3.6);
   keyLight.castShadow = true;
   keyLight.shadow.mapSize.set(2048, 2048);
   keyLight.shadow.camera.near = 0.5;
-  keyLight.shadow.camera.far = 14;
-  keyLight.shadow.camera.left = -2.4;
-  keyLight.shadow.camera.right = 2.4;
-  keyLight.shadow.camera.top = 2.4;
-  keyLight.shadow.camera.bottom = -2.4;
+  keyLight.shadow.camera.far = 22;
+  keyLight.shadow.camera.left = -6.5;
+  keyLight.shadow.camera.right = 6.5;
+  keyLight.shadow.camera.top = 6.5;
+  keyLight.shadow.camera.bottom = -6.5;
   keyLight.shadow.bias = -0.0005;
   scene.add(keyLight);
 
-  const fillLight = new THREE.DirectionalLight(0x8ec5ff, 0.72);
-  fillLight.position.set(3.2, 2.4, 1.8);
+  const fillLight = new THREE.DirectionalLight(0x8ec5ff, 0.78);
+  fillLight.position.set(4.5, 3.2, 2.0);
   scene.add(fillLight);
 
   const rimLight = new THREE.DirectionalLight(0xffe1aa, 0.85);
-  rimLight.position.set(0.8, 2.6, -3.2);
+  rimLight.position.set(1.2, 3.0, -5.5);
   scene.add(rimLight);
 
   // Shared industrial PBR materials
-  const steelDarkMat = new THREE.MeshStandardMaterial({
-    color: 0x1e242f,
-    roughness: 0.44,
-    metalness: 0.78
-  });
-  const cartPlateMat = new THREE.MeshStandardMaterial({
-    color: 0x2c3442,
-    roughness: 0.48,
-    metalness: 0.72
-  });
-  const accentTrimMat = new THREE.MeshStandardMaterial({
-    color: 0xf5c662,
-    emissive: 0xb8811e,
-    emissiveIntensity: 0.25,
-    roughness: 0.28,
-    metalness: 0.65
-  });
-  const railSteelMat = new THREE.MeshStandardMaterial({
-    color: 0x9aa5b4,
-    roughness: 0.24,
-    metalness: 0.9
-  });
-  const brassBladeMat = new THREE.MeshStandardMaterial({
-    color: 0xe0b354,
-    roughness: 0.28,
-    metalness: 0.86
-  });
-  const steelSleeperMat = new THREE.MeshStandardMaterial({
-    color: 0x8b95a3,
-    roughness: 0.38,
-    metalness: 0.78
-  });
-  const sleeperMat = new THREE.MeshStandardMaterial({
-    color: 0x525a66,
-    roughness: 0.85
-  });
-  const fastenerMat = new THREE.MeshStandardMaterial({
-    color: 0x3b2c22,
-    roughness: 0.65,
-    metalness: 0.5
-  });
+  const concreteMat = new THREE.MeshStandardMaterial({ color: 0x6c737d, roughness: 0.90, metalness: 0.05 });
+  const concreteCurbMat = new THREE.MeshStandardMaterial({ color: 0x868d98, roughness: 0.84, metalness: 0.06 });
+  const ballastMat = new THREE.MeshStandardMaterial({ color: 0x383d46, roughness: 0.96, metalness: 0.04 });
+  const steelDarkMat = new THREE.MeshStandardMaterial({ color: 0x1e242f, roughness: 0.44, metalness: 0.78 });
+  const railSteelMat = new THREE.MeshStandardMaterial({ color: 0x9aa5b4, roughness: 0.24, metalness: 0.9 });
+  const railBrightMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.18, metalness: 0.94 });
+  const brassBladeMat = new THREE.MeshStandardMaterial({ color: 0xe0b354, roughness: 0.28, metalness: 0.86 });
+  const steelSleeperMat = new THREE.MeshStandardMaterial({ color: 0x7c8694, roughness: 0.40, metalness: 0.74 });
+  const sleeperMat = new THREE.MeshStandardMaterial({ color: 0x565e6a, roughness: 0.86 });
+  const fastenerMat = new THREE.MeshStandardMaterial({ color: 0x3b2c22, roughness: 0.65, metalness: 0.5 });
 
-  // Heavy steel training bench (centered around world origin)
+  // benchGroup rotated -90 deg around Y:
+  //   bench +X -> world +Z (Foreground: switch toe)
+  //   bench -X -> world -Z (Background: frog / crossing nose)
+  //   bench +Z -> world -X (Left: BOTH C & D ZDJ9 machines & HZ-12 boxes)
+  //   bench -Z -> world +X (Right: curved diverging rails)
   const benchGroup = new THREE.Group();
-  benchGroup.name = 'TrainingBenchGroup';
+  benchGroup.name = 'TurnoutBenchGroup';
   benchGroup.rotation.y = -Math.PI / 2;
   root.add(benchGroup);
 
-  const tableTop = new THREE.Mesh(new THREE.BoxGeometry(2.84, 0.088, 1.88), cartPlateMat);
-  tableTop.position.y = 0.76;
-  tableTop.castShadow = true;
-  tableTop.receiveShadow = true;
-  benchGroup.add(tableTop);
+  // 1) Ballast roadbed widening smoothly from switch toe to frog/crossing
+  const ballastShape = new THREE.Shape();
+  ballastShape.moveTo(2.05, 0.35);
+  ballastShape.lineTo(2.05, -1.25);
+  ballastShape.lineTo(-1.35, -1.25);
+  ballastShape.lineTo(-5.85, -2.75);
+  ballastShape.lineTo(-5.85, 0.35);
+  ballastShape.closePath();
+  const ballastGeo = new THREE.ExtrudeGeometry(ballastShape, { depth: 0.78, bevelEnabled: false });
+  ballastGeo.rotateX(Math.PI / 2);
+  const ballastMesh = new THREE.Mesh(ballastGeo, ballastMat);
+  ballastMesh.position.y = 0.79;
+  ballastMesh.receiveShadow = true;
+  benchGroup.add(ballastMesh);
 
-  const rimFrame = new THREE.Mesh(new THREE.BoxGeometry(2.87, 0.024, 1.91), accentTrimMat);
-  rimFrame.position.y = 0.76;
-  benchGroup.add(rimFrame);
+  // 2) Left concrete operator walkway & recessed machine pit curbs (matches field photo)
+  const walkwaySlab = new THREE.Mesh(new THREE.BoxGeometry(4.40, 0.79, 1.48), concreteMat);
+  walkwaySlab.position.set(-0.05, 0.395, 0.96);
+  walkwaySlab.receiveShadow = true;
+  benchGroup.add(walkwaySlab);
 
-  const pushBar = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.48, 14), steelDarkMat);
-  pushBar.rotation.x = Math.PI / 2;
-  pushBar.position.set(1.54, 0.82, 0.06);
-  pushBar.castShadow = true;
-  benchGroup.add(pushBar);
+  const farWalkway = new THREE.Mesh(new THREE.BoxGeometry(3.60, 0.79, 0.78), concreteMat);
+  farWalkway.position.set(-4.05, 0.395, 0.62);
+  farWalkway.receiveShadow = true;
+  benchGroup.add(farWalkway);
 
-  [-0.66, 0.78].forEach((hz) => {
-    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.16, 12), steelDarkMat);
-    arm.rotation.z = Math.PI / 2;
-    arm.position.set(1.46, 0.80, hz);
-    benchGroup.add(arm);
+  // Subtle concrete foundation curb frames framing C-machine & D-machine pits
+  [0.52, -0.68].forEach((mx) => {
+    const pitBackCurb = new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.08, 0.07), concreteCurbMat);
+    pitBackCurb.position.set(mx, 0.825, 1.04);
+    benchGroup.add(pitBackCurb);
+    const pitLeftCurb = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.08, 0.84), concreteCurbMat);
+    pitLeftCurb.position.set(mx - 0.50, 0.825, 0.62);
+    benchGroup.add(pitLeftCurb);
+    const pitRightCurb = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.08, 0.84), concreteCurbMat);
+    pitRightCurb.position.set(mx + 0.50, 0.825, 0.62);
+    benchGroup.add(pitRightCurb);
   });
 
-  [[-1.28, -0.78], [1.28, -0.78], [-1.28, 0.78], [1.28, 0.78]].forEach(([lx, lz]) => {
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.74, 0.088), steelDarkMat);
-    leg.position.set(lx, 0.37, lz);
-    leg.castShadow = true;
-    benchGroup.add(leg);
+  // Subtle curb border along left walkway edge
+  const walkwayEdge = new THREE.Mesh(new THREE.BoxGeometry(7.90, 0.045, 0.08), concreteCurbMat);
+  walkwayEdge.position.set(-1.90, 0.812, 0.22);
+  benchGroup.add(walkwayEdge);
 
-    const casterPlate = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.025, 0.15), steelDarkMat);
-    casterPlate.position.set(lx, 0.015, lz);
-    benchGroup.add(casterPlate);
-  });
-
-  const lowerShelf = new THREE.Mesh(
-    new THREE.BoxGeometry(2.52, 0.035, 1.48),
-    new THREE.MeshStandardMaterial({ color: 0x202733, roughness: 0.6, metalness: 0.5 })
+  // Yellow safety stripe at foreground toe edge
+  const toeTrim = new THREE.Mesh(
+    new THREE.BoxGeometry(0.05, 0.02, 2.95),
+    new THREE.MeshStandardMaterial({ color: 0xf5c662, roughness: 0.45 })
   );
-  lowerShelf.position.y = 0.22;
-  benchGroup.add(lowerShelf);
+  toeTrim.position.set(2.03, 0.80, 0.22);
+  benchGroup.add(toeTrim);
 
-  // 5 concrete short sleepers + slide plates + stock rails
-  for (let i = 0; i < 5; i++) {
-    const sx = -0.92 + i * 0.46;
-    const sleeper = new THREE.Mesh(new THREE.BoxGeometry(0.165, 0.068, 1.04), sleeperMat);
-    sleeper.position.set(sx, 0.836, -0.38);
+  // 3) Curved diverging track geometry (smooth quadratic departing from switch heel X=-1.35)
+  const DIV_START_X = -1.35;
+  const DIV_END_X = -5.65;
+  const DIV_LEN = DIV_START_X - DIV_END_X; // 4.30 m
+  const zDivOuter = (x) => {
+    const t = THREE.MathUtils.clamp((DIV_START_X - x) / DIV_LEN, 0, 1);
+    // Passes directly through right straight rail (z = -0.74) at x = -3.70 (frog nose!)
+    return -0.05 - 0.90 * t - 0.66 * t * t;
+  };
+  const zDivInner = (x) => zDivOuter(x) - 0.72; // exact 0.72 m gauge
+
+  // 4) 19 Concrete Turnout Sleepers (extending smoothly past X = -1.35 to carry both tracks)
+  for (let i = 0; i < 19; i++) {
+    const sx = 1.75 - i * 0.40;
+    const isDivergingZone = sx < -1.25;
+    const minZ = isDivergingZone ? zDivInner(sx) - 0.22 : -0.92;
+    const maxZ = 0.14;
+    const sLen = maxZ - minZ;
+    const sleeper = new THREE.Mesh(new THREE.BoxGeometry(0.165, 0.068, sLen), sleeperMat);
+    sleeper.position.set(sx, 0.836, (minZ + maxZ) / 2);
     sleeper.castShadow = true;
     sleeper.receiveShadow = true;
     benchGroup.add(sleeper);
 
+    // Slide plates & clips on straight rails
     [-0.72, -0.04].forEach((rz) => {
-      const plate = new THREE.Mesh(new THREE.BoxGeometry(0.185, 0.016, 0.22), railSteelMat);
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(0.185, 0.016, 0.20), railSteelMat);
       plate.position.set(sx, 0.878, rz);
       benchGroup.add(plate);
-
-      const clip = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.024, 0.055), fastenerMat);
-      clip.position.set(sx, 0.895, rz + (rz < -0.38 ? -0.065 : 0.065));
+      const clip = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.022, 0.05), fastenerMat);
+      clip.position.set(sx, 0.894, rz + (rz < -0.38 ? -0.062 : 0.062));
       benchGroup.add(clip);
     });
   }
 
+  // 5) Full-length Straight Main Stock & Through Rails (7.50m: X=+1.85 to -5.65)
   [-0.74, -0.02].forEach((rz) => {
-    const railBase = new THREE.Mesh(new THREE.BoxGeometry(2.34, 0.014, 0.082), railSteelMat);
-    railBase.position.set(0.0, 0.892, rz);
+    const rLen = 7.50;
+    const rMidX = (1.85 - 5.65) / 2;
+    const railBase = new THREE.Mesh(new THREE.BoxGeometry(rLen, 0.014, 0.082), railSteelMat);
+    railBase.position.set(rMidX, 0.892, rz);
     benchGroup.add(railBase);
 
-    const railWeb = new THREE.Mesh(new THREE.BoxGeometry(2.34, 0.068, 0.026), railSteelMat);
-    railWeb.position.set(0.0, 0.930, rz);
+    const railWeb = new THREE.Mesh(new THREE.BoxGeometry(rLen, 0.068, 0.026), railSteelMat);
+    railWeb.position.set(rMidX, 0.930, rz);
     railWeb.castShadow = true;
     benchGroup.add(railWeb);
 
-    const railHead = new THREE.Mesh(new THREE.BoxGeometry(2.34, 0.028, 0.058), railSteelMat);
-    railHead.position.set(0.0, 0.974, rz);
+    const railHead = new THREE.Mesh(new THREE.BoxGeometry(rLen, 0.028, 0.058), railBrightMat);
+    railHead.position.set(rMidX, 0.974, rz);
     benchGroup.add(railHead);
   });
 
-  // Movable switch blades
+  // 6) Segmented Curved Diverging Branch Rails (28 smooth segments from heel X=-1.35 to -5.65)
+  const buildCurvedRail = (zFn) => {
+    const segs = 28;
+    for (let i = 0; i < segs; i++) {
+      const x0 = THREE.MathUtils.lerp(DIV_START_X, DIV_END_X, i / segs);
+      const x1 = THREE.MathUtils.lerp(DIV_START_X, DIV_END_X, (i + 1) / segs);
+      const z0 = zFn(x0);
+      const z1 = zFn(x1);
+      const segLen = Math.hypot(x1 - x0, z1 - z0) + 0.012;
+      const angleY = -Math.atan2(z1 - z0, x1 - x0);
+      const cx = (x0 + x1) / 2;
+      const cz = (z0 + z1) / 2;
+
+      const g = new THREE.Group();
+      g.position.set(cx, 0, cz);
+      g.rotation.y = angleY;
+      const b = new THREE.Mesh(new THREE.BoxGeometry(segLen, 0.014, 0.080), railSteelMat);
+      b.position.y = 0.892;
+      g.add(b);
+      const w = new THREE.Mesh(new THREE.BoxGeometry(segLen, 0.068, 0.024), railSteelMat);
+      w.position.y = 0.930;
+      g.add(w);
+      const h = new THREE.Mesh(new THREE.BoxGeometry(segLen, 0.028, 0.056), railBrightMat);
+      h.position.y = 0.974;
+      g.add(h);
+      benchGroup.add(g);
+    }
+  };
+  buildCurvedRail(zDivOuter);
+  buildCurvedRail(zDivInner);
+
+  // 7) Authentic Turnout Frog / Crossing Assembly (岔心/辙叉总成 at X=-3.70, Z=-0.74)
+  const FROG_X = -3.70;
+  const FROG_Z = -0.74;
+  const frogGroup = new THREE.Group();
+  frogGroup.name = 'Turnout_Frog_Crossing';
+  frogGroup.position.set(FROG_X, 0, FROG_Z);
+  benchGroup.add(frogGroup);
+
+  // Heavy cast-iron frog baseplate
+  const frogBaseplate = new THREE.Mesh(new THREE.BoxGeometry(1.30, 0.022, 0.48), steelDarkMat);
+  frogBaseplate.position.set(-0.08, 0.882, 0.0);
+  frogBaseplate.receiveShadow = true;
+  frogGroup.add(frogBaseplate);
+
+  // V-shaped Point of Frog / Crossing Nose (心轨尖端)
+  const noseShape = new THREE.Shape();
+  noseShape.moveTo(0.18, 0.0);
+  noseShape.lineTo(-0.56, 0.032);
+  noseShape.lineTo(-0.56, -0.22);
+  noseShape.closePath();
+  const noseGeo = new THREE.ExtrudeGeometry(noseShape, { depth: 0.072, bevelEnabled: true, bevelThickness: 0.005, bevelSize: 0.004, bevelSegments: 2 });
+  noseGeo.rotateX(Math.PI / 2);
+  const noseMesh = new THREE.Mesh(noseGeo, railBrightMat);
+  noseMesh.position.set(0.0, 0.985, 0.0);
+  noseMesh.castShadow = true;
+  frogGroup.add(noseMesh);
+
+  // Twin flared Wing Rails (左右翼轨) flanking the frog throat
+  const wingLeft = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.072, 0.036), railBrightMat);
+  wingLeft.position.set(0.28, 0.946, 0.056);
+  wingLeft.rotation.y = -0.05;
+  frogGroup.add(wingLeft);
+  const wingRight = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.072, 0.036), railBrightMat);
+  wingRight.position.set(0.28, 0.946, -0.076);
+  wingRight.rotation.y = 0.24;
+  frogGroup.add(wingRight);
+
+  // Straight Check / Guard Rail (直股护轨) opposite the frog
+  const guardStraight = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.072, 0.032), railSteelMat);
+  guardStraight.position.set(FROG_X, 0.946, -0.095);
+  benchGroup.add(guardStraight);
+  [FROG_X + 0.72, FROG_X - 0.72].forEach((gx, idx) => {
+    const flare = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.072, 0.030), railSteelMat);
+    flare.position.set(gx, 0.946, -0.115);
+    flare.rotation.y = idx === 0 ? 0.22 : -0.22;
+    benchGroup.add(flare);
+  });
+
+  // Curved Check / Guard Rail (曲股护轨) along diverging inner rail opposite the frog
+  const gDivZ = zDivInner(FROG_X) + 0.082;
+  const guardCurved = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.072, 0.032), railSteelMat);
+  guardCurved.position.set(FROG_X, 0.946, gDivZ);
+  guardCurved.rotation.y = 0.36;
+  benchGroup.add(guardCurved);
+
+  // 8) Tapered Movable Switch Blades (尖轨: toe X=+1.05 -> heel X=-1.35, 2.40m long)
   const POS_NORMAL_Z = -0.43;
   const POS_REVERSE_Z = -0.33;
   const movableBlades = new THREE.Group();
@@ -328,21 +391,37 @@ export function createBenchScene(scene) {
   benchGroup.add(movableBlades);
 
   [-0.27, 0.27].forEach((bz) => {
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(2.12, 0.064, 0.024), brassBladeMat);
-    blade.position.set(0.04, 0, bz);
-    blade.castShadow = true;
-    movableBlades.add(blade);
+    const bladeMain = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.064, 0.026), brassBladeMat);
+    bladeMain.position.set(-0.275, 0, bz);
+    bladeMain.castShadow = true;
+    movableBlades.add(bladeMain);
+    // Tapered switch blade toe
+    const bladeTip = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.056, 0.014), brassBladeMat);
+    bladeTip.position.set(0.92, -0.002, bz);
+    movableBlades.add(bladeTip);
   });
 
-  [-0.92, -0.46, 0.46, 0.92].forEach((sx) => {
+  // Rail braces & top-iron spacer blocks (顶铁) along switch blades
+  [1.05, 0.65, 0.25, -0.15, -0.55, -0.95].forEach((sx) => {
     [-0.81, 0.05].forEach((bz) => {
       const brace = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.038, 0.065), steelDarkMat);
       brace.position.set(sx, 0.898, bz);
       benchGroup.add(brace);
     });
   });
+  [0.72, 0.12, -0.48, -0.98].forEach((tx) => {
+    const spF = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.044, 0.022), steelDarkMat);
+    spF.position.set(tx, 0.928, -0.715);
+    benchGroup.add(spF);
+    const spN = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.044, 0.022), steelDarkMat);
+    spN.position.set(tx, 0.928, -0.045);
+    benchGroup.add(spN);
+  });
 
-  [-0.39, 0.11, -1.14, -0.74].forEach((bx) => {
+  // 9) Steel channel ties supporting BOTH C-machine (+0.52) and D-machine (-0.68)
+  const C_X = 0.52;
+  const D_X = -0.68;
+  [C_X - 0.25, C_X + 0.25, D_X - 0.25, D_X + 0.25].forEach((bx) => {
     const steelTiePlate = new THREE.Mesh(new THREE.BoxGeometry(0.145, 0.032, 1.76), steelSleeperMat);
     steelTiePlate.position.set(bx, 0.812, 0.02);
     steelTiePlate.castShadow = true;
@@ -350,162 +429,240 @@ export function createBenchScene(scene) {
     benchGroup.add(steelTiePlate);
   });
 
-  // Mount procedural ZDJ9 C-machine (1st traction point) via adapter
-  const modelAdapter = createZdj9ModelAdapter({ source: 'procedural' });
+  // Steel-tie hanging iron clamp plates & M22 bolts (C & D machines)
+  const hangingBoltMeshes = [];
+  [C_X - 0.25, C_X + 0.25, D_X - 0.25, D_X + 0.25].forEach((hx) => {
+    [-0.74, -0.02].forEach((hz) => {
+      const clampPlate = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.024, 0.13), steelDarkMat);
+      clampPlate.position.set(hx, 0.842, hz);
+      benchGroup.add(clampPlate);
+      [-0.06, 0.06].forEach((ox) => {
+        const nut = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.016, 0.016, 0.048, 6),
+          new THREE.MeshStandardMaterial({ color: 0xdfb045, roughness: 0.28, metalness: 0.86 })
+        );
+        nut.position.set(hx + ox, 0.872, hz + (hz < -0.38 ? -0.045 : 0.045));
+        benchGroup.add(nut);
+        hangingBoltMeshes.push(nut);
+      });
+    });
+  });
+
+  // 10) Mount IDENTICAL-ORIENTATION Full 12-Assembly ZDJ9 Twins!
+  //     C-machine (1st traction, foreground, NO central 28kN trailing protector)
+  const modelAdapter = createZdj9ModelAdapter({
+    source: 'procedural',
+    variant: 'C',
+    hasTrailingProtector: false,
+    lidLabel: 'Z D J 9 - C'
+  });
   const zdj9 = modelAdapter.getTwin();
-  zdj9.root.position.set(-0.14, 0.945, 0.48);
+  zdj9.root.position.set(C_X, 0.945, 0.50);
   zdj9.root.rotation.y = Math.PI;
   benchGroup.add(zdj9.root);
 
-  // Second traction point D-machine (ZDJ9-D, 150mm stroke / 70±3mm opening / 6mm / 4±0.5mm gap / 7.6-8.2 kN)
-  const dMachineGroup = new THREE.Group();
-  dMachineGroup.name = 'ZDJ9_D_Second_Traction';
-  dMachineGroup.position.set(-0.94, 0.92, 0.48);
-  benchGroup.add(dMachineGroup);
-
-  const dW = 0.44;
-  const dH = 0.21;
-  const dL = 0.56;
-  const dT = 0.020;
-  const dCastMat = new THREE.MeshStandardMaterial({ color: 0x303844, roughness: 0.50, metalness: 0.58 });
-  const dInnerMat = new THREE.MeshStandardMaterial({ color: 0x414a58, roughness: 0.55, metalness: 0.48 });
-  const dMotorMat = new THREE.MeshStandardMaterial({ color: 0xeef2f7, roughness: 0.28, metalness: 0.16 });
-  const dSteelMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.22, metalness: 0.86 });
-  const dSwitchMat = new THREE.MeshStandardMaterial({ color: 0xcf321e, roughness: 0.36, metalness: 0.14 });
-  const dClutchMat = new THREE.MeshStandardMaterial({ color: 0x26a65b, roughness: 0.32, metalness: 0.56 });
-
-  const dFloor = new THREE.Mesh(new THREE.BoxGeometry(dW - 0.02, 0.022, dL - 0.02), dInnerMat);
-  dFloor.position.y = -dH / 2 + 0.011;
-  dFloor.castShadow = true;
-  dFloor.receiveShadow = true;
-  dMachineGroup.add(dFloor);
-
-  const dFrontW = new THREE.Mesh(new THREE.BoxGeometry(dW, dH, dT), dCastMat);
-  dFrontW.position.set(0, 0, -dL / 2 + dT / 2);
-  dFrontW.castShadow = true;
-  dMachineGroup.add(dFrontW);
-
-  const dBackW = new THREE.Mesh(new THREE.BoxGeometry(dW, dH, dT), dCastMat);
-  dBackW.position.set(0, 0, dL / 2 - dT / 2);
-  dBackW.castShadow = true;
-  dMachineGroup.add(dBackW);
-
-  const dLeftW = new THREE.Mesh(new THREE.BoxGeometry(dT, dH, dL - dT * 2), dCastMat);
-  dLeftW.position.set(-dW / 2 + dT / 2, 0, 0);
-  dLeftW.castShadow = true;
-  dMachineGroup.add(dLeftW);
-
-  const dRightW = new THREE.Mesh(new THREE.BoxGeometry(dT, dH, dL - dT * 2), dCastMat);
-  dRightW.position.set(dW / 2 - dT / 2, 0, 0);
-  dRightW.castShadow = true;
-  dMachineGroup.add(dRightW);
-
-  // 4 mounting lugs + hex bolts
-  [
-    [-dW / 2 - 0.032, -dL / 2 + 0.09],
-    [-dW / 2 - 0.032, dL / 2 - 0.09],
-    [dW / 2 + 0.032, -dL / 2 + 0.09],
-    [dW / 2 + 0.032, dL / 2 - 0.09]
-  ].forEach(([lx, lz]) => {
-    const lug = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 0.034, 14), dCastMat);
-    lug.position.set(lx, -dH / 2 + 0.017, lz);
-    dMachineGroup.add(lug);
-    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.048, 6), dSteelMat);
-    b.position.set(lx, -dH / 2 + 0.032, lz);
-    dMachineGroup.add(b);
+  //     D-machine (2nd traction, 1.20m behind C toward frog, SAME orientation, WITH central 28kN trailing protector)
+  const dModelAdapter = createZdj9ModelAdapter({
+    source: 'procedural',
+    variant: 'D',
+    hasTrailingProtector: true,
+    lidLabel: 'Z D J 9 - D'
   });
+  const zdj9D = dModelAdapter.getTwin();
+  zdj9D.root.position.set(D_X, 0.945, 0.50);
+  zdj9D.root.rotation.y = Math.PI;
+  benchGroup.add(zdj9D.root);
 
-  // Internal cream motor cylinder
-  const dMotor = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.24, 18), dMotorMat);
-  dMotor.rotation.x = Math.PI / 2;
-  dMotor.position.set(-0.115, 0.018, 0.02);
-  dMotor.castShadow = true;
-  dMachineGroup.add(dMotor);
+  // 11) Reusable HZ-12 Waterproof Cable Terminal Box Builder (ONE box per machine!)
+  const cbBodyMat = new THREE.MeshStandardMaterial({ color: 0x282e37, roughness: 0.48, metalness: 0.32 });
+  const cbRubberMat = new THREE.MeshStandardMaterial({ color: 0x111317, roughness: 0.72, metalness: 0.15 });
+  const cbSilverMat = new THREE.MeshStandardMaterial({ color: 0xd4dce6, roughness: 0.22, metalness: 0.88 });
+  const cbWagoMat = new THREE.MeshStandardMaterial({ color: 0x9ea7b3, roughness: 0.44, metalness: 0.08 });
+  const cbSlotMat = new THREE.MeshStandardMaterial({ color: 0x2c333d, roughness: 0.65 });
+  const resistorMat = new THREE.MeshStandardMaterial({ color: 0x2c5c2e, roughness: 0.28, metalness: 0.16 });
+  const diodeBodyMat = new THREE.MeshStandardMaterial({ color: 0x181b20, roughness: 0.36 });
 
-  // Internal rotating dry friction clutch drum (glows amber during force-gauge slip test)
-  const dClutchRef = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.072, 20), dClutchMat);
-  dClutchRef.rotation.x = Math.PI / 2;
-  dClutchRef.position.set(-0.08, -0.028, -0.145);
-  dMachineGroup.add(dClutchRef);
-  const dClutchHub = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.020, 0.082, 8), new THREE.MeshStandardMaterial({ color: 0xf5c662, roughness: 0.25, metalness: 0.85 }));
-  dClutchHub.rotation.x = Math.PI / 2;
-  dClutchHub.position.set(0, 0, 0);
-  dClutchRef.add(dClutchHub);
+  const buildHz12CableBox = (lidText) => {
+    const group = new THREE.Group();
+    group.name = `HZ12_${lidText}`;
+    const hzW = 0.32;
+    const hzD = 0.28;
+    const hzH = 0.155;
+    const hzT = 0.018;
 
-  // Internal orange-red switchgroup blocks
-  [-0.08, 0.08].forEach((sz) => {
-    const sw = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.078, 0.092), dSwitchMat);
-    sw.position.set(0.085, 0.005, sz);
-    dMachineGroup.add(sw);
-    const swHood = new THREE.Mesh(
-      new THREE.BoxGeometry(0.112, 0.032, 0.088),
-      new THREE.MeshStandardMaterial({ color: 0xe2f1ff, transparent: true, opacity: 0.35, roughness: 0.08 })
-    );
-    swHood.position.set(0.085, 0.056, sz);
-    dMachineGroup.add(swHood);
-  });
+    const floorM = new THREE.Mesh(new THREE.BoxGeometry(hzW, 0.022, hzD), cbBodyMat);
+    floorM.position.y = 0.011;
+    floorM.castShadow = true;
+    floorM.receiveShadow = true;
+    group.add(floorM);
 
-  // D-machine front throw/indication bosses & rear dust tubes
-  const dThrowBoss = new THREE.Mesh(new THREE.BoxGeometry(0.086, 0.086, 0.056), dCastMat);
-  dThrowBoss.position.set(-0.02, -0.035, -dL / 2 - 0.024);
-  dMachineGroup.add(dThrowBoss);
-  const dIndBoss = new THREE.Mesh(new THREE.BoxGeometry(0.080, 0.096, 0.056), dCastMat);
-  dIndBoss.position.set(0.095, -0.015, -dL / 2 - 0.024);
-  dMachineGroup.add(dIndBoss);
-  [-0.02, 0.095].forEach((rx) => {
-    const rt = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.16, 12), dCastMat);
-    rt.rotation.x = Math.PI / 2;
-    rt.position.set(rx, -0.03, dL / 2 + 0.08);
-    dMachineGroup.add(rt);
-  });
+    const fw = new THREE.Mesh(new THREE.BoxGeometry(hzW, hzH, hzT), cbBodyMat);
+    fw.position.set(0, hzH / 2, hzD / 2 - hzT / 2);
+    fw.castShadow = true;
+    group.add(fw);
+    const bw = new THREE.Mesh(new THREE.BoxGeometry(hzW, hzH, hzT), cbBodyMat);
+    bw.position.set(0, hzH / 2, -hzD / 2 + hzT / 2);
+    bw.castShadow = true;
+    group.add(bw);
+    const lw = new THREE.Mesh(new THREE.BoxGeometry(hzT, hzH, hzD - hzT * 2), cbBodyMat);
+    lw.position.set(-hzW / 2 + hzT / 2, hzH / 2, 0);
+    lw.castShadow = true;
+    group.add(lw);
+    const rw = new THREE.Mesh(new THREE.BoxGeometry(hzT, hzH, hzD - hzT * 2), cbBodyMat);
+    rw.position.set(hzW / 2 - hzT / 2, hzH / 2, 0);
+    rw.castShadow = true;
+    group.add(rw);
 
-  // D-machine throw rod & 4mm indication rod reaching toward 2nd traction point on switch blades
-  const dThrowRodRef = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.64, 14), dSteelMat);
-  dThrowRodRef.rotation.x = Math.PI / 2;
-  dThrowRodRef.position.set(-0.02, -0.035, -0.58);
-  dMachineGroup.add(dThrowRodRef);
+    [[0, hzD / 2 + 0.026, 0.11, 0.052], [0, -hzD / 2 - 0.026, 0.11, 0.052], [-hzW / 2 - 0.024, 0.03, 0.048, 0.075], [hzW / 2 + 0.024, 0.03, 0.048, 0.075]].forEach(([ex, ez, ew, ed]) => {
+      const ear = new THREE.Mesh(new THREE.BoxGeometry(ew, 0.026, ed), cbBodyMat);
+      ear.position.set(ex, 0.013, ez);
+      group.add(ear);
+      const eb = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.032, 6), cbSilverMat);
+      eb.position.set(ex, 0.022, ez);
+      group.add(eb);
+    });
 
-  const dIndRodRef = new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.010, 0.62, 12), new THREE.MeshStandardMaterial({ color: 0xf5c662, roughness: 0.26, metalness: 0.86 }));
-  dIndRodRef.rotation.x = Math.PI / 2;
-  dIndRodRef.position.set(0.095, -0.012, -0.57);
-  dMachineGroup.add(dIndRodRef);
+    [-0.088, 0.088].forEach((hx) => {
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.052, 14), cbBodyMat);
+      barrel.rotation.z = Math.PI / 2;
+      barrel.position.set(hx, hzH, -hzD / 2 - 0.014);
+      group.add(barrel);
+      const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.062, 10), cbSilverMat);
+      pin.rotation.z = Math.PI / 2;
+      pin.position.set(hx, hzH, -hzD / 2 - 0.014);
+      group.add(pin);
+    });
 
-  // Second connecting bar across switch blades at D-machine (planing point / 2nd traction)
-  const dSecondConnBar = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.022, 0.56), dCastMat);
-  dSecondConnBar.position.set(-0.02, -0.038, -0.86);
-  dMachineGroup.add(dSecondConnBar);
+    const lockBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.024, 0.095, 16), cbBodyMat);
+    lockBarrel.position.set(0, 0.095, hzD / 2 + 0.018);
+    group.add(lockBarrel);
+    const lockCap = new THREE.Mesh(new THREE.CylinderGeometry(0.023, 0.023, 0.026, 16), cbRubberMat);
+    lockCap.position.set(0, 0.148, hzD / 2 + 0.018);
+    group.add(lockCap);
+    const keyHole = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.012, 10), new THREE.MeshStandardMaterial({ color: 0xd4a442, metalness: 0.85, roughness: 0.25 }));
+    keyHole.rotation.x = Math.PI / 2;
+    keyHole.position.set(0, 0.125, hzD / 2 + 0.040);
+    group.add(keyHole);
 
-  // Hinged aluminum lid with neutral "ZDJ9-D 第二牵引点" embossed top (hinged on +X edge toward C-machine gap so -X/+Z camera sees full cavity)
-  const dLidPivot = new THREE.Group();
-  dLidPivot.position.set(dW / 2, dH / 2, 0);
-  dMachineGroup.add(dLidPivot);
-  const dLidTopMat = new THREE.MeshStandardMaterial({ map: createDLidTexture(), roughness: 0.36, metalness: 0.42 });
-  const dLidMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(dW + 0.014, 0.024, dL + 0.014),
-    [dSteelMat, dSteelMat, dLidTopMat, dSteelMat, dSteelMat, dSteelMat]
-  );
-  dLidMesh.position.set(-dW / 2, 0.012, 0);
-  dLidMesh.castShadow = true;
-  dLidPivot.add(dLidMesh);
+    const groundBar = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.014, 0.19), cbSilverMat);
+    groundBar.position.set(-hzW / 2 + hzT + 0.014, 0.048, 0);
+    group.add(groundBar);
+    for (let i = 0; i < 6; i++) {
+      const gs = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.012, 8), cbSilverMat);
+      gs.position.set(-hzW / 2 + hzT + 0.014, 0.058, -0.075 + i * 0.03);
+      group.add(gs);
+    }
 
-  // Rail web spacer blocks (顶铁) between stock rail inner web and movable blade path
-  [-0.78, -0.32, 0.58].forEach((tx) => {
-    const spacerFar = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.044, 0.022), steelDarkMat);
-    spacerFar.position.set(tx, 0.928, -0.715);
-    benchGroup.add(spacerFar);
-    const spacerNear = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.044, 0.022), steelDarkMat);
-    spacerNear.position.set(tx, 0.928, -0.045);
-    benchGroup.add(spacerNear);
-    const spacerBolt = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.042, 6), railSteelMat);
-    spacerBolt.rotation.x = Math.PI / 2;
-    spacerBolt.position.set(tx, 0.928, -0.026);
-    benchGroup.add(spacerBolt);
-  });
+    [{ z: -0.068, startNum: 1 }, { z: 0.016, startNum: 13 }].forEach(({ z, startNum }) => {
+      const sb = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.046, 0.038), cbWagoMat);
+      sb.position.set(-0.008, 0.046, z);
+      group.add(sb);
+      [-0.095, 0.079].forEach((cx) => {
+        const cl = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.054, 0.042), cbSlotMat);
+        cl.position.set(cx, 0.050, z);
+        group.add(cl);
+      });
+      for (let i = 0; i < 12; i++) {
+        const sx = -0.082 + i * 0.0135;
+        [-0.011, 0.011].forEach((szOff) => {
+          const sl = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.010, 0.009), cbSlotMat);
+          sl.position.set(sx, 0.068, z + szOff);
+          group.add(sl);
+        });
+      }
+      const ns = new THREE.Mesh(new THREE.PlaneGeometry(0.162, 0.014), new THREE.MeshBasicMaterial({ map: createWagoStripLabelTexture(startNum) }));
+      ns.rotation.x = -Math.PI / 2;
+      ns.position.set(-0.008, 0.070, z);
+      group.add(ns);
+    });
 
-  // Trackside work-zone safety red flashing beacon (active once safety confirmed)
+    const pcb = new THREE.Group();
+    pcb.position.set(0.01, 0.036, 0.082);
+    group.add(pcb);
+    pcb.add(new THREE.Mesh(new THREE.BoxGeometry(0.155, 0.006, 0.062), new THREE.MeshStandardMaterial({ color: 0x1f8a4c, roughness: 0.42, metalness: 0.12 })));
+    [-0.014, 0.014].forEach((rz) => {
+      const res = new THREE.Mesh(new THREE.CylinderGeometry(0.0115, 0.0115, 0.088, 14), resistorMat);
+      res.rotation.z = Math.PI / 2;
+      res.position.set(0.004, 0.016, rz);
+      pcb.add(res);
+      [-0.026, 0.032].forEach((cx) => {
+        const clip = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.024, 0.024), cbSilverMat);
+        clip.position.set(cx, 0.012, rz);
+        pcb.add(clip);
+      });
+    });
+    [-0.014, 0.014].forEach((dz) => {
+      const diode = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.018, 10), diodeBodyMat);
+      diode.rotation.z = Math.PI / 2;
+      diode.position.set(-0.056, 0.010, dz);
+      pcb.add(diode);
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.0058, 0.0058, 0.0035, 10), cbSilverMat);
+      band.rotation.z = Math.PI / 2;
+      band.position.set(-0.050, 0.010, dz);
+      pcb.add(band);
+    });
+    const plug2 = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.018, 0.022), cbWagoMat);
+    plug2.position.set(0.062, 0.012, 0.012);
+    pcb.add(plug2);
+
+    const lidPivot = new THREE.Group();
+    lidPivot.position.set(0, hzH, -hzD / 2);
+    group.add(lidPivot);
+    const lidOuter = new THREE.Mesh(new THREE.BoxGeometry(hzW + 0.016, 0.018, hzD + 0.016), cbBodyMat);
+    lidOuter.position.set(0, 0.009, hzD / 2);
+    lidOuter.castShadow = true;
+    lidPivot.add(lidOuter);
+    const topMat = new THREE.MeshStandardMaterial({ map: createHz12LidTexture(lidText), roughness: 0.44, metalness: 0.28 });
+    const lidDome = new THREE.Mesh(new THREE.BoxGeometry(hzW - 0.048, 0.022, hzD - 0.048), [cbBodyMat, cbBodyMat, topMat, cbBodyMat, cbBodyMat, cbBodyMat]);
+    lidDome.position.set(0, 0.028, hzD / 2);
+    lidDome.castShadow = true;
+    lidPivot.add(lidDome);
+    [0.012, hzD - 0.012].forEach((gz) => {
+      const gm = new THREE.Mesh(new THREE.BoxGeometry(hzW - 0.012, 0.007, 0.012), cbRubberMat);
+      gm.position.set(0, -0.002, gz);
+      lidPivot.add(gm);
+    });
+    [-hzW / 2 + 0.012, hzW / 2 - 0.012].forEach((gx) => {
+      const gs = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.007, hzD - 0.024), cbRubberMat);
+      gs.position.set(gx, -0.002, hzD / 2);
+      lidPivot.add(gs);
+    });
+    [-0.055, 0.055].forEach((rx) => {
+      const ribZ = new THREE.Mesh(new THREE.BoxGeometry(0.007, 0.012, hzD - 0.045), cbSlotMat);
+      ribZ.position.set(rx, -0.004, hzD / 2);
+      lidPivot.add(ribZ);
+    });
+    [hzD / 2 - 0.048, hzD / 2 + 0.048].forEach((rz) => {
+      const ribX = new THREE.Mesh(new THREE.BoxGeometry(hzW - 0.045, 0.012, 0.007), cbSlotMat);
+      ribX.position.set(0, -0.004, rz);
+      lidPivot.add(ribX);
+    });
+
+    return { group, lidPivot };
+  };
+
+  // Dedicated HZ-12 box for C-machine
+  const cCableBox = buildHz12CableBox('HZ-12 C');
+  cCableBox.group.position.set(1.22, 0.804, 0.52);
+  benchGroup.add(cCableBox.group);
+  const cConduit = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.42, 12), new THREE.MeshStandardMaterial({ color: 0x161a22, roughness: 0.78 }));
+  cConduit.rotation.z = Math.PI / 2;
+  cConduit.position.set(0.96, 0.855, 0.46);
+  benchGroup.add(cConduit);
+
+  // Dedicated HZ-12 box for D-machine
+  const dCableBox = buildHz12CableBox('HZ-12 D');
+  dCableBox.group.position.set(-1.38, 0.804, 0.52);
+  benchGroup.add(dCableBox.group);
+  const dConduit = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.42, 12), new THREE.MeshStandardMaterial({ color: 0x161a22, roughness: 0.78 }));
+  dConduit.rotation.z = Math.PI / 2;
+  dConduit.position.set(-1.12, 0.855, 0.46);
+  benchGroup.add(dConduit);
+
+  // 12) Safety Red Flashing Beacon (foreground left corner) & Dwarf Signal
   const beaconStand = new THREE.Group();
   beaconStand.name = 'Safety_Red_Beacon';
-  beaconStand.position.set(-1.30, 0.804, 0.78);
+  beaconStand.position.set(1.68, 0.804, 0.78);
   const beaconBase = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.072, 0.028, 16), steelDarkMat);
   beaconBase.position.y = 0.014;
   beaconStand.add(beaconBase);
@@ -532,265 +689,25 @@ export function createBenchScene(scene) {
   beaconStand.add(beaconCap);
   benchGroup.add(beaconStand);
 
-  // Trackside HZ-12 Waterproof Cable Terminal Box (hollowed cavity, 4 mounting ears,
-  // 2 barrel hinges, front lock cylinder, waffle-ribbed lid, dual Wago strips,
-  // vertical grounding busbar & green twin-resistor/dual-diode rectifier PCB)
-  const cableBoxGroup = new THREE.Group();
-  cableBoxGroup.name = 'HZ12_Cable_Box';
-  cableBoxGroup.position.set(0.76, 0.804, 0.46);
-  benchGroup.add(cableBoxGroup);
+  const sigMast = new THREE.Group();
+  sigMast.position.set(1.65, 0.805, -1.02);
+  const sigHousing = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.34, 0.16), steelDarkMat);
+  sigHousing.position.y = 0.18;
+  sigHousing.castShadow = true;
+  sigMast.add(sigHousing);
+  const sigGreenMat = new THREE.MeshStandardMaterial({ color: 0x45f29a, emissive: 0x22e07a, emissiveIntensity: 2.2 });
+  const sigYellowMat = new THREE.MeshStandardMaterial({ color: 0xffca48, emissive: 0xffaa00, emissiveIntensity: 0.15 });
+  const greenLens = new THREE.Mesh(new THREE.SphereGeometry(0.036, 14, 12), sigGreenMat);
+  greenLens.position.set(-0.072, 0.25, 0);
+  sigMast.add(greenLens);
+  const yellowLens = new THREE.Mesh(new THREE.SphereGeometry(0.036, 14, 12), sigYellowMat);
+  yellowLens.position.set(-0.072, 0.12, 0);
+  sigMast.add(yellowLens);
+  benchGroup.add(sigMast);
 
-  const hzW = 0.32;
-  const hzD = 0.28;
-  const hzH = 0.155;
-  const hzT = 0.018;
-  const cbBodyMat = new THREE.MeshStandardMaterial({ color: 0x282e37, roughness: 0.48, metalness: 0.32 });
-  const cbRubberMat = new THREE.MeshStandardMaterial({ color: 0x111317, roughness: 0.72, metalness: 0.15 });
-  const cbSilverMat = new THREE.MeshStandardMaterial({ color: 0xd4dce6, roughness: 0.22, metalness: 0.88 });
-  const cbWagoMat = new THREE.MeshStandardMaterial({ color: 0x9ea7b3, roughness: 0.44, metalness: 0.08 });
-  const cbSlotMat = new THREE.MeshStandardMaterial({ color: 0x2c333d, roughness: 0.65 });
-
-  // Hollowed body: floor + 4 cast walls
-  const cbFloor = new THREE.Mesh(new THREE.BoxGeometry(hzW, 0.022, hzD), cbBodyMat);
-  cbFloor.position.y = 0.011;
-  cbFloor.castShadow = true;
-  cbFloor.receiveShadow = true;
-  cableBoxGroup.add(cbFloor);
-
-  const cbFrontWall = new THREE.Mesh(new THREE.BoxGeometry(hzW, hzH, hzT), cbBodyMat);
-  cbFrontWall.position.set(0, hzH / 2, hzD / 2 - hzT / 2);
-  cbFrontWall.castShadow = true;
-  cableBoxGroup.add(cbFrontWall);
-
-  const cbBackWall = new THREE.Mesh(new THREE.BoxGeometry(hzW, hzH, hzT), cbBodyMat);
-  cbBackWall.position.set(0, hzH / 2, -hzD / 2 + hzT / 2);
-  cbBackWall.castShadow = true;
-  cableBoxGroup.add(cbBackWall);
-
-  const cbLeftWall = new THREE.Mesh(new THREE.BoxGeometry(hzT, hzH, hzD - hzT * 2), cbBodyMat);
-  cbLeftWall.position.set(-hzW / 2 + hzT / 2, hzH / 2, 0);
-  cbLeftWall.castShadow = true;
-  cableBoxGroup.add(cbLeftWall);
-
-  const cbRightWall = new THREE.Mesh(new THREE.BoxGeometry(hzT, hzH, hzD - hzT * 2), cbBodyMat);
-  cbRightWall.position.set(hzW / 2 - hzT / 2, hzH / 2, 0);
-  cbRightWall.castShadow = true;
-  cableBoxGroup.add(cbRightWall);
-
-  // Subtle floor cable knockout rings
-  [-0.075, 0.065].forEach((kx) => {
-    [-0.055, 0.055].forEach((kz) => {
-      const knock = new THREE.Mesh(new THREE.TorusGeometry(0.028, 0.003, 6, 16), cbSlotMat);
-      knock.rotation.x = Math.PI / 2;
-      knock.position.set(kx, 0.024, kz);
-      cableBoxGroup.add(knock);
-    });
-  });
-
-  // 4 external bolted mounting ears
-  [
-    [0, hzD / 2 + 0.026, 0.11, 0.052],
-    [0, -hzD / 2 - 0.026, 0.11, 0.052],
-    [-hzW / 2 - 0.024, 0.03, 0.048, 0.075],
-    [hzW / 2 + 0.024, 0.03, 0.048, 0.075]
-  ].forEach(([ex, ez, ew, ed]) => {
-    const ear = new THREE.Mesh(new THREE.BoxGeometry(ew, 0.026, ed), cbBodyMat);
-    ear.position.set(ex, 0.013, ez);
-    cableBoxGroup.add(ear);
-    const eBolt = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.032, 6), cbSilverMat);
-    eBolt.position.set(ex, 0.022, ez);
-    cableBoxGroup.add(eBolt);
-  });
-
-  // 2 heavy rear hinge barrels
-  [-0.088, 0.088].forEach((hx) => {
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.052, 14), cbBodyMat);
-    barrel.rotation.z = Math.PI / 2;
-    barrel.position.set(hx, hzH, -hzD / 2 - 0.014);
-    cableBoxGroup.add(barrel);
-    const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.062, 10), cbSilverMat);
-    pin.rotation.z = Math.PI / 2;
-    pin.position.set(hx, hzH, -hzD / 2 - 0.014);
-    cableBoxGroup.add(pin);
-  });
-
-  // Front-center vertical cylindrical lock barrel with black waterproof cap & key pinhole
-  const lockBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.024, 0.095, 16), cbBodyMat);
-  lockBarrel.position.set(0, 0.095, hzD / 2 + 0.018);
-  cableBoxGroup.add(lockBarrel);
-  const lockCap = new THREE.Mesh(new THREE.CylinderGeometry(0.023, 0.023, 0.026, 16), cbRubberMat);
-  lockCap.position.set(0, 0.148, hzD / 2 + 0.018);
-  cableBoxGroup.add(lockCap);
-  const keyHole = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.012, 10), new THREE.MeshStandardMaterial({ color: 0xd4a442, metalness: 0.85, roughness: 0.25 }));
-  keyHole.rotation.x = Math.PI / 2;
-  keyHole.position.set(0, 0.125, hzD / 2 + 0.040);
-  cableBoxGroup.add(keyHole);
-
-  // Vertical silver grounding/shielding busbar on inner left wall with 6 stainless screws
-  const groundBar = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.014, 0.19), cbSilverMat);
-  groundBar.position.set(-hzW / 2 + hzT + 0.014, 0.048, 0);
-  cableBoxGroup.add(groundBar);
-  for (let i = 0; i < 6; i++) {
-    const gScrew = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.012, 8), new THREE.MeshStandardMaterial({ color: 0xf1f5f9, metalness: 0.9, roughness: 0.18 }));
-    gScrew.position.set(-hzW / 2 + hzT + 0.014, 0.058, -0.075 + i * 0.03);
-    cableBoxGroup.add(gScrew);
-  }
-
-  // Two parallel grey Wago-style DIN-rail multi-way push-in terminal strips (1-12 & 13-24)
-  const wagoRows = [
-    { z: -0.068, startNum: 1 },
-    { z: 0.016, startNum: 13 }
-  ];
-  wagoRows.forEach(({ z, startNum }) => {
-    const stripBody = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.046, 0.038), cbWagoMat);
-    stripBody.position.set(-0.008, 0.046, z);
-    cableBoxGroup.add(stripBody);
-    // End clamps
-    [-0.095, 0.079].forEach((cx) => {
-      const clamp = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.054, 0.042), cbSlotMat);
-      clamp.position.set(cx, 0.050, z);
-      cableBoxGroup.add(clamp);
-    });
-    // Spring-clamp slot array
-    for (let i = 0; i < 12; i++) {
-      const sx = -0.082 + i * 0.0135;
-      [-0.011, 0.011].forEach((szOff) => {
-        const slot = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.010, 0.009), cbSlotMat);
-        slot.position.set(sx, 0.068, z + szOff);
-        cableBoxGroup.add(slot);
-      });
-    }
-    // White numbered label strip down center
-    const numStrip = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.162, 0.014),
-      new THREE.MeshBasicMaterial({ map: createWagoStripLabelTexture(startNum) })
-    );
-    numStrip.rotation.x = -Math.PI / 2;
-    numStrip.position.set(-0.008, 0.070, z);
-    cableBoxGroup.add(numStrip);
-  });
-
-  // Green PCB outdoor rectifier/resistor board inside front bay
-  const pcbGroup = new THREE.Group();
-  pcbGroup.position.set(0.01, 0.036, 0.082);
-  cableBoxGroup.add(pcbGroup);
-  const pcbBoard = new THREE.Mesh(
-    new THREE.BoxGeometry(0.155, 0.006, 0.062),
-    new THREE.MeshStandardMaterial({ color: 0x1f8a4c, roughness: 0.42, metalness: 0.12 })
-  );
-  pcbGroup.add(pcbBoard);
-  // 2 parallel dark-green enamel cylindrical power resistors held by silver metal clips
-  const resistorMat = new THREE.MeshStandardMaterial({ color: 0x2c5c2e, roughness: 0.28, metalness: 0.16 });
-  [-0.014, 0.014].forEach((rz) => {
-    const res = new THREE.Mesh(new THREE.CylinderGeometry(0.0115, 0.0115, 0.088, 14), resistorMat);
-    res.rotation.z = Math.PI / 2;
-    res.position.set(0.004, 0.016, rz);
-    pcbGroup.add(res);
-    [-0.026, 0.032].forEach((cx) => {
-      const clip = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.024, 0.024), cbSilverMat);
-      clip.position.set(cx, 0.012, rz);
-      pcbGroup.add(clip);
-    });
-  });
-  // 2 black axial rectifier diodes with silver cathode bands
-  const diodeBodyMat = new THREE.MeshStandardMaterial({ color: 0x181b20, roughness: 0.36 });
-  [-0.014, 0.014].forEach((dz) => {
-    const diode = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.018, 10), diodeBodyMat);
-    diode.rotation.z = Math.PI / 2;
-    diode.position.set(-0.056, 0.010, dz);
-    pcbGroup.add(diode);
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.0058, 0.0058, 0.0035, 10), cbSilverMat);
-    band.rotation.z = Math.PI / 2;
-    band.position.set(-0.050, 0.010, dz);
-    pcbGroup.add(band);
-  });
-  // Small grey 2-pin push-in plug at opposite corner
-  const plug2 = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.018, 0.022), cbWagoMat);
-  plug2.position.set(0.062, 0.012, 0.012);
-  pcbGroup.add(plug2);
-
-  // Hinged stepped raised-bevel lid with embossed "HZ-12" top & 3x3 waffle ribs inside
-  const cableBoxLidPivot = new THREE.Group();
-  cableBoxLidPivot.position.set(0, hzH, -hzD / 2);
-  cableBoxGroup.add(cableBoxLidPivot);
-
-  const cbLidOuter = new THREE.Mesh(new THREE.BoxGeometry(hzW + 0.016, 0.018, hzD + 0.016), cbBodyMat);
-  cbLidOuter.position.set(0, 0.009, hzD / 2);
-  cbLidOuter.castShadow = true;
-  cableBoxLidPivot.add(cbLidOuter);
-
-  const hz12TopMat = new THREE.MeshStandardMaterial({
-    map: createHz12LidTexture(),
-    roughness: 0.44,
-    metalness: 0.28
-  });
-  const cbLidDome = new THREE.Mesh(
-    new THREE.BoxGeometry(hzW - 0.048, 0.022, hzD - 0.048),
-    [cbBodyMat, cbBodyMat, hz12TopMat, cbBodyMat, cbBodyMat, cbBodyMat]
-  );
-  cbLidDome.position.set(0, 0.028, hzD / 2);
-  cbLidDome.castShadow = true;
-  cableBoxLidPivot.add(cbLidDome);
-
-  // Perimeter black waterproof rubber gasket on underside
-  const gasketGeo = new THREE.BoxGeometry(hzW - 0.012, 0.007, 0.012);
-  [hzD / 2 - hzD / 2 + 0.012, hzD / 2 + hzD / 2 - 0.012].forEach((gz) => {
-    const gMesh = new THREE.Mesh(gasketGeo, cbRubberMat);
-    gMesh.position.set(0, -0.002, gz);
-    cableBoxLidPivot.add(gMesh);
-  });
-  [-hzW / 2 + 0.012, hzW / 2 - 0.012].forEach((gx) => {
-    const gSide = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.007, hzD - 0.024), cbRubberMat);
-    gSide.position.set(gx, -0.002, hzD / 2);
-    cableBoxLidPivot.add(gSide);
-  });
-
-  // 3x3 waffle reinforcing rib grid on underside of lid
-  [-0.055, 0.055].forEach((rx) => {
-    const ribZ = new THREE.Mesh(new THREE.BoxGeometry(0.007, 0.012, hzD - 0.045), cbSlotMat);
-    ribZ.position.set(rx, -0.004, hzD / 2);
-    cableBoxLidPivot.add(ribZ);
-  });
-  [hzD / 2 - 0.048, hzD / 2 + 0.048].forEach((rz) => {
-    const ribX = new THREE.Mesh(new THREE.BoxGeometry(hzW - 0.045, 0.012, 0.007), cbSlotMat);
-    ribX.position.set(0, -0.004, rz);
-    cableBoxLidPivot.add(ribX);
-  });
-
-  // Connecting armored flexible conduit (蛇管) between HZ-12 cable box and ZDJ9 housing
-  const cbConduit = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.018, 0.018, 0.62, 12),
-    new THREE.MeshStandardMaterial({ color: 0x161a22, roughness: 0.78 })
-  );
-  cbConduit.rotation.z = Math.PI / 2;
-  cbConduit.rotation.y = 0.28;
-  cbConduit.position.set(0.45, 0.855, 0.36);
-  benchGroup.add(cbConduit);
-
-  // Steel-tie hanging iron clamp plates & M22 hanging iron bolts (4 sets)
-  const hangingBoltMeshes = [];
-  const hangingIronPositions = [
-    [-0.39, -0.74], [-0.39, -0.02],
-    [0.11, -0.74], [0.11, -0.02]
-  ];
-  hangingIronPositions.forEach(([hx, hz]) => {
-    const clampPlate = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.024, 0.13), steelDarkMat);
-    clampPlate.position.set(hx, 0.842, hz);
-    benchGroup.add(clampPlate);
-    [-0.06, 0.06].forEach((ox) => {
-      const nut = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.016, 0.016, 0.048, 6),
-        new THREE.MeshStandardMaterial({ color: 0xdfb045, roughness: 0.28, metalness: 0.86 })
-      );
-      nut.position.set(hx + ox, 0.872, hz + (hz < -0.38 ? -0.045 : 0.045));
-      benchGroup.add(nut);
-      hangingBoltMeshes.push(nut);
-    });
-  });
-
-  // 2mm / 4mm close-fit test gauge block wedged between near stock rail and switch blade
+  // 13) Test Gauge Blocks (2mm/4mm at C-machine toe, 6mm at D-machine planing point) & 15mm Force Rig
   const gaugeBlockGroup = new THREE.Group();
-  gaugeBlockGroup.position.set(0.42, 0.96, -0.045);
+  gaugeBlockGroup.position.set(0.88, 0.96, -0.045);
   gaugeBlockGroup.visible = false;
   const gaugeHeadMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.3, metalness: 0.5 });
   const gaugeHead = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.072, 0.024), gaugeHeadMat);
@@ -800,32 +717,23 @@ export function createBenchScene(scene) {
   gaugeBlockGroup.add(gaugeHandle);
   benchGroup.add(gaugeBlockGroup);
 
-  // 6mm D-machine planing-point test gauge block (crimson-purple)
   const gauge6mmGroup = new THREE.Group();
-  gauge6mmGroup.position.set(-0.62, 0.96, -0.045);
+  gauge6mmGroup.position.set(-0.52, 0.96, -0.045);
   gauge6mmGroup.visible = false;
-  const gauge6Head = new THREE.Mesh(
-    new THREE.BoxGeometry(0.082, 0.076, 0.048),
-    new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.3, metalness: 0.45 })
-  );
-  gauge6mmGroup.add(gauge6Head);
+  gauge6mmGroup.add(new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.076, 0.048), new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.3, metalness: 0.45 })));
   const gauge6Handle = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.0085, 0.22, 10), steelDarkMat);
   gauge6Handle.position.y = 0.14;
   gauge6mmGroup.add(gauge6Handle);
   benchGroup.add(gauge6mmGroup);
 
-  // Standalone 15mm obstacle block & FY-15K hydraulic/S-type load-cell sensor rig
   const forceRigGroup = new THREE.Group();
   forceRigGroup.name = 'FY15K_Force_Rig';
-  forceRigGroup.position.set(-0.72, 0.955, -0.045);
+  forceRigGroup.position.set(-0.56, 0.955, -0.045);
   forceRigGroup.visible = false;
   const obsMat = new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0x7c2d12, emissiveIntensity: 0.25, roughness: 0.32, metalness: 0.22 });
   const obsBlock15 = new THREE.Mesh(new THREE.BoxGeometry(0.092, 0.082, 0.056), obsMat);
   forceRigGroup.add(obsBlock15);
-  const loadCellBody = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.028, 0.028, 0.11, 16),
-    new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.26, metalness: 0.72 })
-  );
+  const loadCellBody = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.11, 16), new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.26, metalness: 0.72 }));
   loadCellBody.rotation.x = Math.PI / 2;
   loadCellBody.position.set(0, 0.02, 0.082);
   forceRigGroup.add(loadCellBody);
@@ -833,105 +741,75 @@ export function createBenchScene(scene) {
   loadCellPiston.rotation.x = Math.PI / 2;
   loadCellPiston.position.set(0, 0.02, 0.145);
   forceRigGroup.add(loadCellPiston);
-  const loadCellCable = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.0055, 0.0055, 0.28, 8),
-    new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.8 })
-  );
+  const loadCellCable = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.26, 8), new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.8 }));
   loadCellCable.rotation.z = Math.PI / 2;
-  loadCellCable.position.set(-0.14, 0.03, 0.11);
+  loadCellCable.position.set(-0.13, 0.03, 0.11);
   forceRigGroup.add(loadCellCable);
-  const forceUnitProp = new THREE.Mesh(
-    new THREE.BoxGeometry(0.09, 0.048, 0.13),
-    new THREE.MeshStandardMaterial({ color: 0x0f1f33, roughness: 0.42, metalness: 0.5 })
-  );
-  forceUnitProp.position.set(-0.28, 0.01, 0.12);
+  const forceUnitProp = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.048, 0.13), new THREE.MeshStandardMaterial({ color: 0x0f1f33, roughness: 0.42, metalness: 0.5 }));
+  forceUnitProp.position.set(-0.26, 0.01, 0.12);
   forceRigGroup.add(forceUnitProp);
-  const forceUnitScreen = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.068, 0.046),
-    new THREE.MeshBasicMaterial({ color: 0x6ee7b7 })
-  );
+  const forceUnitScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.068, 0.046), new THREE.MeshBasicMaterial({ color: 0x6ee7b7 }));
   forceUnitScreen.rotation.x = -Math.PI / 2;
-  forceUnitScreen.position.set(-0.28, 0.036, 0.11);
+  forceUnitScreen.position.set(-0.26, 0.036, 0.11);
   forceRigGroup.add(forceUnitScreen);
   benchGroup.add(forceRigGroup);
 
   // Invisible anchor helpers for maintenance hotspots
   const anchorCableBox = new THREE.Object3D();
-  anchorCableBox.position.set(0.76, 1.01, 0.46);
+  anchorCableBox.position.set(1.22, 1.01, 0.52);
   benchGroup.add(anchorCableBox);
 
+  const anchorDCableBox = new THREE.Object3D();
+  anchorDCableBox.position.set(-1.38, 1.01, 0.52);
+  benchGroup.add(anchorDCableBox);
+
   const anchorHangingBolt = new THREE.Object3D();
-  anchorHangingBolt.position.set(-0.39, 0.92, 0.02);
+  anchorHangingBolt.position.set(0.27, 0.92, 0.02);
   benchGroup.add(anchorHangingBolt);
 
   const anchorRailFit = new THREE.Object3D();
-  anchorRailFit.position.set(0.68, 1.02, -0.06);
+  anchorRailFit.position.set(0.98, 1.02, -0.06);
   benchGroup.add(anchorRailFit);
 
   const anchorGauge24 = new THREE.Object3D();
-  anchorGauge24.position.set(0.42, 1.05, -0.045);
+  anchorGauge24.position.set(0.88, 1.05, -0.045);
   benchGroup.add(anchorGauge24);
 
   const anchorDMachine = new THREE.Object3D();
-  anchorDMachine.position.set(-0.94, 1.12, 0.42);
+  anchorDMachine.position.set(D_X, 1.14, 0.46);
   benchGroup.add(anchorDMachine);
 
   const anchorForcePoint = new THREE.Object3D();
-  anchorForcePoint.position.set(-0.72, 1.06, -0.05);
+  anchorForcePoint.position.set(-0.56, 1.06, -0.05);
   benchGroup.add(anchorForcePoint);
 
-  // Dwarf color-light signal head
-  const sigMast = new THREE.Group();
-  sigMast.position.set(1.18, 0.805, -0.76);
-  const sigHousing = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.34, 0.16), steelDarkMat);
-  sigHousing.position.y = 0.18;
-  sigHousing.castShadow = true;
-  sigMast.add(sigHousing);
+  // Local inspection lights over C-machine, D-machine, and Frog
+  const cKeyLight = new THREE.PointLight(0xf6f9ff, 2.2, 6.0, 1.5);
+  cKeyLight.position.set(0.55, 2.35, 0.85);
+  benchGroup.add(cKeyLight);
+  const dKeyLight = new THREE.PointLight(0xf6f9ff, 2.0, 6.0, 1.5);
+  dKeyLight.position.set(-0.75, 2.35, 0.85);
+  benchGroup.add(dKeyLight);
+  const frogLight = new THREE.PointLight(0xffe9c2, 1.8, 7.5, 1.4);
+  frogLight.position.set(-3.70, 2.65, -0.74);
+  benchGroup.add(frogLight);
 
-  const sigGreenMat = new THREE.MeshStandardMaterial({
-    color: 0x45f29a,
-    emissive: 0x22e07a,
-    emissiveIntensity: 2.2
-  });
-  const sigYellowMat = new THREE.MeshStandardMaterial({
-    color: 0xffca48,
-    emissive: 0xffaa00,
-    emissiveIntensity: 0.15
-  });
-  const greenLens = new THREE.Mesh(new THREE.SphereGeometry(0.036, 14, 12), sigGreenMat);
-  greenLens.position.set(-0.072, 0.25, 0);
-  sigMast.add(greenLens);
-
-  const yellowLens = new THREE.Mesh(new THREE.SphereGeometry(0.036, 14, 12), sigYellowMat);
-  yellowLens.position.set(-0.072, 0.12, 0);
-  sigMast.add(yellowLens);
-  benchGroup.add(sigMast);
-
-  // Local inspection lights over the machine cavity
-  const benchKeyLight = new THREE.PointLight(0xf6f9ff, 2.2, 5.2, 1.6);
-  benchKeyLight.position.set(-0.25, 2.25, 0.65);
-  benchGroup.add(benchKeyLight);
-
-  const benchRimLight = new THREE.PointLight(0xffe6b8, 1.0, 4.2, 1.8);
-  benchRimLight.position.set(0.65, 1.85, 1.15);
-  benchGroup.add(benchRimLight);
-
-  // External cycle state (controlled by scenario playback or curve scrubber)
+  // External cycle state
   let currentCyclePos = 0.0;
   let isMoving = false;
   let dirSign = 1;
-  let signalAspect = 'green'; // 'green' | 'moving_yellow' | 'alarm_flash'
-  let cableBoxTargetOpen = 0.0;
-  let cableBoxCurOpen = 0.0;
-  let dLidTargetOpen = 1.0;
-  let dLidCurOpen = 1.0;
+  let signalAspect = 'green';
+  let cBoxTargetOpen = 0.0;
+  let cBoxCurOpen = 0.0;
+  let dBoxTargetOpen = 0.0;
+  let dBoxCurOpen = 0.0;
   let forceSlipActive = false;
   let forceTargetMachine = 'D';
   let boltHighlightTimer = 0.0;
   let safetyBeaconActive = false;
 
-  dLidPivot.rotation.z = -1.72;
   zdj9.syncMechanicalCycle(0.0, false, 1, 0);
+  zdj9D.syncMechanicalCycle(0.0, false, 1, 0);
 
   const setCycleState = (pos, moving = false, directionSign = 1) => {
     currentCyclePos = THREE.MathUtils.clamp(pos, 0, 1);
@@ -939,23 +817,27 @@ export function createBenchScene(scene) {
     dirSign = directionSign >= 0 ? 1 : -1;
   };
 
-  const setSignalAspect = (aspect) => {
-    signalAspect = aspect;
+  const setSignalAspect = (aspect) => { signalAspect = aspect; };
+
+  const setCableBoxOpen = (open, target = 'C') => {
+    const v = open ? 1.0 : 0.0;
+    if (target === 'both') {
+      cBoxTargetOpen = v;
+      dBoxTargetOpen = v;
+    } else if (target === 'D') {
+      dBoxTargetOpen = v;
+    } else {
+      cBoxTargetOpen = v;
+    }
   };
 
-  const setCableBoxOpen = (open) => {
-    cableBoxTargetOpen = open ? 1.0 : 0.0;
-  };
-
-  const isCableBoxOpen = () => cableBoxTargetOpen > 0.5;
+  const isCableBoxOpen = (target = 'C') => (target === 'D' ? dBoxTargetOpen > 0.5 : cBoxTargetOpen > 0.5);
 
   const setDMachineLidOpen = (open) => {
-    dLidTargetOpen = open ? 1.0 : 0.0;
+    zdj9D.setStructuralMode(open ? 'openLid' : 'closed');
   };
 
-  const setSafetyBeaconActive = (active) => {
-    safetyBeaconActive = Boolean(active);
-  };
+  const setSafetyBeaconActive = (active) => { safetyBeaconActive = Boolean(active); };
 
   const setGaugeBlock = (mode = 'none') => {
     gaugeBlockGroup.visible = false;
@@ -977,14 +859,12 @@ export function createBenchScene(scene) {
     forceTargetMachine = targetMachine === 'C' ? 'C' : 'D';
     forceSlipActive = Boolean(inserted && slipping);
     forceRigGroup.visible = Boolean(inserted);
-    const fx = forceTargetMachine === 'C' ? 0.26 : -0.72;
+    const fx = forceTargetMachine === 'C' ? 0.80 : -0.56;
     forceRigGroup.position.set(fx, 0.955, -0.045);
     anchorForcePoint.position.set(fx, 1.06, -0.05);
   };
 
-  const pulseHangingBolts = () => {
-    boltHighlightTimer = 0.9;
-  };
+  const pulseHangingBolts = () => { boltHighlightTimer = 0.9; };
 
   const tmpWorld = new THREE.Vector3();
   const getMaintenanceAnchors = () => {
@@ -992,42 +872,29 @@ export function createBenchScene(scene) {
     const diagTps = zdj9.getTestPointWorldAnchors();
     const gapAnchor = diagTps.find((t) => t.id === 'BP_GAP_CHECK')?.worldPos || new THREE.Vector3();
     return [
-      { id: 'CABLE_BOX_XB', label: 'HZ-12 电缆终端盒', toolHint: 'meter_287c', worldPos: readPos(anchorCableBox) },
+      { id: 'CABLE_BOX_XB', label: 'C机 HZ-12 电缆盒', toolHint: 'meter_287c', worldPos: readPos(anchorCableBox) },
+      { id: 'D_CABLE_BOX_XB', label: 'D机 HZ-12 电缆盒', toolHint: 'meter_287c', worldPos: readPos(anchorDCableBox) },
       { id: 'BOLT_MOUNT_FOOT', label: '转辙机安装螺栓', toolHint: 'hammer', worldPos: zdj9.getMaintenanceLocalAnchor('BOLT_MOUNT_FOOT') },
       { id: 'BOLT_HANGING_IRON', label: '钢枕吊铁螺栓', toolHint: 'hammer', worldPos: readPos(anchorHangingBolt) },
       { id: 'RAIL_FIT_CHECK', label: '开程与密贴长度[0/0.5级]', toolHint: 'feeler', worldPos: readPos(anchorRailFit) },
       { id: 'BP_GAP_CHECK', label: '表示缺口[第4级]', toolHint: 'feeler', worldPos: gapAnchor },
       { id: 'GAUGE_24_POINT', label: '2/4mm 安全试验[第1级]', toolHint: 'gauge_24', worldPos: readPos(anchorGauge24) },
       { id: 'HAND_CRANK_PORT', label: '手摇把插孔[第2级反弹]', toolHint: 'crank', worldPos: zdj9.getMaintenanceLocalAnchor('HAND_CRANK_PORT') },
-      { id: 'D_MACHINE_CHECK', label: 'D机二牵[70mm/6mm/4mm]', toolHint: 'feeler', worldPos: readPos(anchorDMachine) },
+      { id: 'D_MACHINE_CHECK', label: 'D机二牵[含挤脱器]', toolHint: 'feeler', worldPos: readPos(anchorDMachine) },
       { id: 'FORCE_TEST_POINT', label: '摩擦力测力点[1.5级]', toolHint: 'force_gauge', worldPos: readPos(anchorForcePoint) }
     ];
   };
 
   const update = (elapsed, dt) => {
-    if (safetyBeaconActive) {
-      const pulse = Math.sin(elapsed * Math.PI * 8.0) > 0 ? 3.2 : 0.45;
-      redBeaconMat.emissiveIntensity = pulse;
-    } else {
-      redBeaconMat.emissiveIntensity = 0.16;
-    }
+    redBeaconMat.emissiveIntensity = safetyBeaconActive
+      ? (Math.sin(elapsed * Math.PI * 8.0) > 0 ? 3.2 : 0.45)
+      : 0.16;
 
-    cableBoxCurOpen += (cableBoxTargetOpen - cableBoxCurOpen) * Math.min(1, dt * 6.5);
-    cableBoxLidPivot.rotation.x = -1.92 * cableBoxCurOpen;
+    cBoxCurOpen += (cBoxTargetOpen - cBoxCurOpen) * Math.min(1, dt * 6.5);
+    cCableBox.lidPivot.rotation.x = -1.92 * cBoxCurOpen;
 
-    dLidCurOpen += (dLidTargetOpen - dLidCurOpen) * Math.min(1, dt * 6.5);
-    dLidPivot.rotation.z = -1.72 * dLidCurOpen;
-
-    if (forceSlipActive) {
-      dClutchRef.rotation.z += dt * (forceTargetMachine === 'D' ? 14.0 : 4.0);
-      dClutchRef.material.emissive.setHex(0xf97316);
-      dClutchRef.material.emissiveIntensity = forceTargetMachine === 'D' ? 0.55 + Math.sin(elapsed * 22.0) * 0.35 : 0.12;
-      obsBlock15.material.emissiveIntensity = 0.5 + Math.sin(elapsed * 26.0) * 0.35;
-    } else {
-      dClutchRef.material.emissive.setHex(0x000000);
-      dClutchRef.material.emissiveIntensity = 0;
-      obsBlock15.material.emissiveIntensity = 0.25;
-    }
+    dBoxCurOpen += (dBoxTargetOpen - dBoxCurOpen) * Math.min(1, dt * 6.5);
+    dCableBox.lidPivot.rotation.x = -1.92 * dBoxCurOpen;
 
     if (boltHighlightTimer > 0) {
       boltHighlightTimer = Math.max(0, boltHighlightTimer - dt);
@@ -1039,16 +906,18 @@ export function createBenchScene(scene) {
     }
 
     const rodPhase = zdj9.syncMechanicalCycle(currentCyclePos, isMoving, dirSign, dt);
+    const dCyclePos = THREE.MathUtils.clamp((currentCyclePos - 0.04) / 0.96, 0, 1);
+    zdj9D.syncMechanicalCycle(dCyclePos, isMoving, dirSign, dt);
     movableBlades.position.z = THREE.MathUtils.lerp(POS_NORMAL_Z, POS_REVERSE_Z, rodPhase);
 
-    // D-machine (2nd traction point) lags C-machine slightly and translates 70/160 ratio
-    const dLagPhase = THREE.MathUtils.clamp((rodPhase - 0.06) / 0.94, 0, 1);
-    const dStrokeShift = THREE.MathUtils.lerp(0.024, -0.024, dLagPhase);
-    dThrowRodRef.position.z = -0.58 + dStrokeShift;
-    dIndRodRef.position.z = -0.57 + dStrokeShift;
-    dSecondConnBar.position.z = -0.86 + dStrokeShift;
-    if (isMoving) {
-      dClutchRef.rotation.z += dt * 11.0 * dirSign;
+    if (forceSlipActive) {
+      zdj9.setClutchSlipHighlight(forceTargetMachine === 'C', dt);
+      zdj9D.setClutchSlipHighlight(forceTargetMachine === 'D', dt);
+      obsBlock15.material.emissiveIntensity = 0.5 + Math.sin(elapsed * 26.0) * 0.35;
+    } else {
+      zdj9.setClutchSlipHighlight(false, dt);
+      zdj9D.setClutchSlipHighlight(false, dt);
+      obsBlock15.material.emissiveIntensity = 0.25;
     }
 
     if (zdj9.isTrailFaultMode() || signalAspect === 'alarm_flash') {
@@ -1063,6 +932,7 @@ export function createBenchScene(scene) {
     }
 
     zdj9.update(dt, elapsed);
+    zdj9D.update(dt, elapsed);
   };
 
   return {
@@ -1070,6 +940,7 @@ export function createBenchScene(scene) {
     benchGroup,
     modelAdapter,
     zdj9,
+    zdj9D,
     setCycleState,
     getCyclePos: () => currentCyclePos,
     setSignalAspect,

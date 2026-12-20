@@ -422,17 +422,41 @@ if (!fmErrVal.includes('ERR') || !fmRedline.includes('15mm')) {
 
 // G3) Reload MAINT-D-FORCE-04 cleanly for zero-penalty full run
 await page.evaluate(() => window.__OPEN_ZDJ9_TRAINER__.loadMaintenanceScenario('MAINT-D-FORCE-04'));
-await page.waitForTimeout(600);
+await page.waitForTimeout(700);
 await page.click('#mnt-btn-safety');
+await page.waitForTimeout(500);
+await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_turnout_frog_overview.png') });
 
-// Step 2: HZ-12 Cable box 287C check (52.6 V AC)
+// Capture C-machine internal close-up proving NO central 28kN trailing protector
+await page.click('[data-mnt-cam="top_inside"]');
+await page.waitForTimeout(750);
+await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_c_no_trail.png') });
+
+// Capture frog / crossing (岔心/辙叉) close-up
+await page.click('[data-mnt-cam="frog"]');
+await page.waitForTimeout(800);
+await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_frog.png') });
+
+// Return to overview so C-machine HZ-12 box pin is in view
+await page.click('[data-mnt-cam="overview"]');
+await page.waitForTimeout(750);
+
+// Step 2: C-machine & D-machine HZ-12 Cable box 287C check (52.6 / 52.4 V AC)
 await page.click('[data-mnt-tool="meter_287c"]');
 await page.click('.m287-range-btn[data-range="v_ac"]');
 await page.click('.trn-tp-pin[data-point-id="CABLE_BOX_XB"]');
 await page.waitForTimeout(250);
 const dCbVac = await page.textContent('#m287-val');
 if (!dCbVac.includes('52.6')) {
-  throw new Error(`Expected MAINT-D-FORCE-04 cable box 52.6 V AC, got: ${dCbVac}`);
+  throw new Error(`Expected MAINT-D-FORCE-04 C-HZ12 box 52.6 V AC, got: ${dCbVac}`);
+}
+await page.click('[data-mnt-cam="d_cable_box"]');
+await page.waitForTimeout(700);
+await page.click('.trn-tp-pin[data-point-id="D_CABLE_BOX_XB"]');
+await page.waitForTimeout(250);
+const dBoxVac = await page.textContent('#m287-val');
+if (!dBoxVac.includes('52.4')) {
+  throw new Error(`Expected MAINT-D-FORCE-04 D-HZ12 box 52.4 V AC, got: ${dBoxVac}`);
 }
 
 // Step 3: Bolts

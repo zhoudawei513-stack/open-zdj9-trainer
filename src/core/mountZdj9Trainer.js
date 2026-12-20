@@ -99,7 +99,7 @@ export function mountZdj9Trainer(container, options = {}) {
   controls.enableDamping = true;
   controls.dampingFactor = 0.07;
   controls.minDistance = 0.55;
-  controls.maxDistance = 5.5;
+  controls.maxDistance = 12.0;
   controls.maxPolarAngle = Math.PI * 0.49;
   controls.target.set(...CAMERA_PRESETS.overview.target);
   controls.update();
@@ -384,7 +384,9 @@ export function mountZdj9Trainer(container, options = {}) {
     const isMaint = appMode === 'maintenance';
     const tpSpec = isMaint && pointId === 'CABLE_BOX_XB'
       ? activeMaintScenario.cableBox
-      : activeScenario.testPoints?.[pointId];
+      : isMaint && pointId === 'D_CABLE_BOX_XB'
+        ? (activeMaintScenario.dCableBox || activeMaintScenario.cableBox)
+        : activeScenario.testPoints?.[pointId];
     if (!tpSpec || !tpSpec.readings) return;
 
     lastMeterPointId = pointId;
@@ -460,9 +462,9 @@ export function mountZdj9Trainer(container, options = {}) {
 
     if (logCheck) {
       if (isMaint) {
-        if (pointId === 'CABLE_BOX_XB') {
+        if (pointId === 'CABLE_BOX_XB' || pointId === 'D_CABLE_BOX_XB') {
           maintEngine.getState().cableBoxMeasured = true;
-          maintEngine.record('measure_cable_box', `287C[${range}] 测电缆盒 → ${rd.value}`);
+          maintEngine.record('measure_cable_box', `287C[${range}] 测 ${pointId === 'D_CABLE_BOX_XB' ? 'D机' : 'C机'} HZ-12 电缆盒 → ${rd.value}`);
           syncMaintSteps();
         }
       } else {
@@ -489,14 +491,15 @@ export function mountZdj9Trainer(container, options = {}) {
       return;
     }
 
-    // 1) Trackside XB Cable Box
-    if (pointId === 'CABLE_BOX_XB') {
+    // 1) Trackside HZ-12 Cable Box (C-machine & D-machine each have their own!)
+    if (pointId === 'CABLE_BOX_XB' || pointId === 'D_CABLE_BOX_XB') {
+      const boxTarget = pointId === 'D_CABLE_BOX_XB' ? 'D' : 'C';
       if (activeMaintTool === 'feeler' || activeMaintTool === 'hammer') {
         const rl = maintEngine.triggerRedLine('WRONG_TOOL_SAFETY', '严禁使用金属塞尺或小手锤触碰电缆盒带电端子');
         maintUI.showRedLine(`${rl.message}${rl.penalty > 0 ? `（扣 ${rl.penalty} 分）` : ''}`);
         overlay.showActionCard({
           kicker: '工具违章拦截',
-          title: '轨旁电缆盒(XB)',
+          title: `${boxTarget}机 HZ-12 电缆盒`,
           status: 'abnormal',
           value: '工具使用违章',
           hint: '请切换至【287C 万用表】测量电缆盒端子电压！'
@@ -504,11 +507,11 @@ export function mountZdj9Trainer(container, options = {}) {
         syncMaintSteps();
         return;
       }
-      bench.setCableBoxOpen(true);
+      bench.setCableBoxOpen(true, boxTarget);
       maintUI.setCableLidActive(true);
       st.cableBoxOpened = true;
-      maintEngine.record('open_cable_box', '打开 HZ-12 电缆终端盒检查双排导轨端子、接地排与绿板双电阻/双二极管模块');
-      flyToPreset('cable_box');
+      maintEngine.record('open_cable_box', `打开 ${boxTarget}机 HZ-12 电缆终端盒检查双排导轨端子、接地排与绿板双电阻/双二极管模块`);
+      flyToPreset(boxTarget === 'D' ? 'd_cable_box' : 'cable_box');
       activeMaintTool = 'meter_287c';
       maintUI.setToolActive('meter_287c');
       overlay.setActiveTool('meter_287c');
@@ -516,7 +519,7 @@ export function mountZdj9Trainer(container, options = {}) {
       forceMeter.hide();
       meter.show();
       if (meter.getRange() === 'off') meter.setRange('v_ac');
-      refreshMeterReading('CABLE_BOX_XB', true);
+      refreshMeterReading(pointId, true);
       syncMaintSteps();
       return;
     }
@@ -662,11 +665,11 @@ export function mountZdj9Trainer(container, options = {}) {
       maintEngine.record('check_d_machine', `核查 D机二牵：开程 ${dm.strokeMm}mm · 缺口 ${dm.gapNormalMm}/${dm.gapReverseMm}mm · 反弹 ${dm.reboundDeg}°`);
       overlay.markChecked('D_MACHINE_CHECK');
       overlay.showActionCard({
-        kicker: 'D 机二牵核查 · 辅助长尖轨全程密贴',
+        kicker: 'D 机二牵（可挤型 · 中央配 28kN 挤脱器 · 独立 HZ-12 盒）',
         title: dm.label,
         status: 'normal',
         value: `开程 ${dm.strokeMm} mm（${dm.strokeStd}） · 缺口 定${dm.gapNormalMm.toFixed(1)}/反${dm.gapReverseMm.toFixed(1)} mm（${dm.gapStd}）`,
-        hint: `动程 150mm｜摩擦力标准 7.6–8.2 kN｜反弹允许轻微（当前约 ${dm.reboundDeg}°）｜协同逻辑：C机先动主力锁闭，D机后随防止中部反弹。请继续做【6mm 试验(D机)】及用独立【拉力测试仪】校核摩擦力！`
+        hint: `位于 C 机后方（朝向岔心方向），与 C 机同向安装且架构一致。核心差异：C 机为不可挤型（无挤脱器），D 机为可挤型（中央集成 28±2 kN 挤脱器）！动程 150mm｜摩擦力 7.6–8.2 kN｜反弹 ${dm.reboundDeg}°。`
       });
       syncMaintSteps();
       return;
@@ -1011,8 +1014,8 @@ export function mountZdj9Trainer(container, options = {}) {
     onRunGaugeTest: (m) => runGaugeTest(m),
     onCrankAction: (act) => handleCrankAction(act),
     onToggleCableBox: () => {
-      const next = !bench.isCableBoxOpen();
-      bench.setCableBoxOpen(next);
+      const next = !bench.isCableBoxOpen('C');
+      bench.setCableBoxOpen(next, 'both');
       maintUI.setCableLidActive(next);
       if (next) {
         maintEngine.getState().cableBoxOpened = true;
@@ -1023,6 +1026,7 @@ export function mountZdj9Trainer(container, options = {}) {
     onToggleMachineLid: () => {
       const next = zdj9.getStructuralMode() === 'openLid' ? 'closed' : 'openLid';
       zdj9.setStructuralMode(next);
+      bench.setDMachineLidOpen(next === 'openLid');
     },
     onToggleLabels: () => {
       const n = !overlay.isShowPartLabels();
@@ -1063,7 +1067,8 @@ export function mountZdj9Trainer(container, options = {}) {
     lastMeterPointId = null;
     gaugeBlockMode = 'none';
     bench.setGaugeBlock('none');
-    bench.setCableBoxOpen(false);
+    bench.setCableBoxOpen(false, 'both');
+    bench.setDMachineLidOpen(true);
     bench.setSafetyBeaconActive(false);
     crankInserted = false;
     zdj9.setHandCrankState({ inserted: false, spinAngle: 0 });
@@ -1126,7 +1131,8 @@ export function mountZdj9Trainer(container, options = {}) {
     zdj9.setStructuralMode('openLid');
     zdj9.setScenarioKinematics({ mode: 'normal', normalGapMm: activeMaintScenario.gap.normalMm, reverseGapMm: activeMaintScenario.gap.reverseMm, contactsEngaged: true });
     bench.setGaugeBlock('none');
-    bench.setCableBoxOpen(false);
+    bench.setCableBoxOpen(false, 'both');
+    bench.setDMachineLidOpen(true);
     bench.setSafetyBeaconActive(false);
     bench.setForceRigState({ inserted: false, targetMachine: 'D', slipping: false });
     forceSlipTimer = 0;
