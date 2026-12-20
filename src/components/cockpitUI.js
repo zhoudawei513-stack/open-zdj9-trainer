@@ -21,13 +21,16 @@ export function createCockpitUI(container, scenarios, callbacks = {}) {
 
     <div class="trn-section">
       <div class="trn-kicker">SAFETY & ACTIONS</div>
-      <button type="button" id="trn-btn-safety" class="trn-btn trn-btn-safety">☐ 安全确认（停电/防护就绪）</button>
+      <div class="trn-safety-row">
+        <button type="button" id="trn-btn-safety" class="trn-btn trn-btn-safety">☐ 安全确认</button>
+        <button type="button" id="trn-btn-power" class="trn-btn trn-btn-power is-live" title="切换安全开关遮断器状态">⚡ 带电运行</button>
+      </div>
       <div id="trn-redline-banner" class="trn-redline-banner" hidden></div>
 
       <div class="trn-tool-row" role="group" aria-label="虚拟工具">
         <button type="button" class="trn-tool-btn is-active" data-tool="inspect">目视排查</button>
         <button type="button" class="trn-tool-btn" data-tool="feeler_gauge">虚拟塞尺</button>
-        <button type="button" class="trn-tool-btn" data-tool="electrical_probe">电气测笔</button>
+        <button type="button" class="trn-tool-btn" data-tool="meter_287c">287C 仪表</button>
       </div>
     </div>
 
@@ -77,6 +80,7 @@ export function createCockpitUI(container, scenarios, callbacks = {}) {
   const scenarioSelect = wrap.querySelector('#trn-scenario-select');
   const scenarioDesc = wrap.querySelector('#trn-scenario-desc');
   const btnSafety = wrap.querySelector('#trn-btn-safety');
+  const btnPower = wrap.querySelector('#trn-btn-power');
   const redlineBanner = wrap.querySelector('#trn-redline-banner');
   const btnPlay = wrap.querySelector('#trn-btn-play');
   const btnXray = wrap.querySelector('#trn-btn-xray');
@@ -109,6 +113,10 @@ export function createCockpitUI(container, scenarios, callbacks = {}) {
 
   btnSafety.addEventListener('click', () => {
     callbacks.onConfirmSafety?.();
+  });
+
+  btnPower.addEventListener('click', () => {
+    callbacks.onTogglePower?.();
   });
 
   wrap.querySelectorAll('[data-tool]').forEach((b) => {
@@ -144,7 +152,7 @@ export function createCockpitUI(container, scenarios, callbacks = {}) {
     scenarioSelect.value = sc.scenarioId;
     scenarioDesc.textContent = sc.description;
     btnSafety.classList.remove('is-confirmed');
-    btnSafety.textContent = '☐ 安全确认（停电/防护就绪）';
+    btnSafety.textContent = '☐ 安全确认';
     redlineBanner.hidden = true;
 
     diagSelect.innerHTML = '<option value="">— 请选择故障定性 —</option>';
@@ -178,8 +186,13 @@ export function createCockpitUI(container, scenarios, callbacks = {}) {
     setSelectedPart,
     setSafetyConfirmed: (ok) => {
       btnSafety.classList.toggle('is-confirmed', ok);
-      btnSafety.textContent = ok ? '☑ 已完成安全确认' : '☐ 安全确认（停电/防护就绪）';
+      btnSafety.textContent = ok ? '☑ 安全已确认' : '☐ 安全确认';
       if (ok) redlineBanner.hidden = true;
+    },
+    setPowerState: (isLive) => {
+      btnPower.classList.toggle('is-live', isLive);
+      btnPower.classList.toggle('is-off', !isLive);
+      btnPower.textContent = isLive ? '⚡ 带电运行' : '🔒 遮断断电';
     },
     showRedLine: (msg) => {
       redlineBanner.hidden = false;

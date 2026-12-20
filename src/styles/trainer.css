@@ -261,9 +261,35 @@ html, body {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
   margin-bottom: 4px;
 }
+.trn-chart-title-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
 .trn-chart-title { font-size: 12px; font-weight: 700; color: #dbeaff; }
+.trn-curve-badges { display: flex; align-items: center; gap: 6px; }
+.trn-dir-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  background: rgba(72, 216, 255, 0.14);
+  border: 1px solid rgba(72, 216, 255, 0.42);
+  color: #bcefff;
+}
+.trn-outcome-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+.trn-outcome-badge.is-ok { background: rgba(100, 240, 168, 0.15); border: 1px solid rgba(100, 240, 168, 0.45); color: var(--green); }
+.trn-outcome-badge.is-warn { background: rgba(245, 198, 98, 0.16); border: 1px solid rgba(245, 198, 98, 0.52); color: var(--gold); }
+.trn-outcome-badge.is-danger { background: rgba(255, 93, 98, 0.20); border: 1px solid rgba(255, 93, 98, 0.65); color: #ffb3b5; }
 .trn-chart-legend { display: flex; gap: 10px; font-size: 10.5px; color: var(--text-muted); }
 .trn-leg i { display: inline-block; width: 12px; height: 2px; margin-right: 4px; vertical-align: middle; }
 .trn-leg-a i { background: #48d8ff; }
@@ -364,10 +390,28 @@ html, body {
   border-color: #f7ce6d;
   color: #171206;
 }
+.trn-safety-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+.trn-btn-power.is-live {
+  background: rgba(245, 198, 98, 0.14);
+  border-color: rgba(245, 198, 98, 0.55);
+  color: #ffe399;
+  font-size: 11px;
+}
+.trn-btn-power.is-off {
+  background: rgba(72, 216, 255, 0.16);
+  border-color: rgba(72, 216, 255, 0.58);
+  color: #9eeaff;
+  font-size: 11px;
+}
 .trn-btn-safety {
   background: rgba(245, 198, 98, 0.14);
   border-color: rgba(245, 198, 98, 0.55);
   color: #ffe5a2;
+  font-size: 11px;
 }
 .trn-btn-safety.is-confirmed {
   background: rgba(100, 240, 168, 0.16);
@@ -529,6 +573,130 @@ html, body {
 .trn-eval-comment { margin: 0; font-size: 12.5px; color: var(--text-dim); line-height: 1.55; }
 .trn-eval-meta-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .trn-eval-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+.trn-gap-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  margin-top: 8px;
+}
+.trn-gap-chip {
+  padding: 3px 6px;
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  text-align: center;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-dim);
+}
+.trn-gap-chip.is-ok { color: var(--green); border-color: rgba(100, 240, 168, 0.4); }
+.trn-gap-chip.is-bad { color: #ff9c9e; border-color: rgba(255, 93, 98, 0.6); }
+.trn-gap-chip.is-cur { box-shadow: inset 0 0 0 1px rgba(245, 198, 98, 0.85); }
+
+/* Virtual 287C True-RMS Digital Multimeter */
+.trn-meter-287c {
+  position: absolute;
+  right: 14px;
+  top: 14px;
+  width: 244px;
+  z-index: 12;
+  pointer-events: auto;
+  user-select: none;
+}
+.m287-bezel {
+  padding: 10px;
+  border-radius: 14px;
+  background: linear-gradient(165deg, #272d38 0%, #1a1f27 100%);
+  border: 2.5px solid #e6b82e;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.62), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.m287-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.m287-brand { font-family: var(--font-mono); font-size: 15px; font-weight: 800; color: #f5c662; letter-spacing: 0.04em; }
+.m287-sub { font-size: 9px; color: #9ca9be; margin-left: 4px; font-family: var(--font-mono); }
+.m287-head-right { display: flex; align-items: center; gap: 5px; }
+.m287-pwr {
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+}
+.m287-pwr.is-live { background: rgba(245, 198, 98, 0.22); color: #ffd978; border: 1px solid rgba(245, 198, 98, 0.55); }
+.m287-pwr.is-off { background: rgba(72, 216, 255, 0.18); color: #9eeaff; border: 1px solid rgba(72, 216, 255, 0.5); }
+.m287-lcd {
+  padding: 9px 10px;
+  border-radius: 8px;
+  background: #b8c9b0;
+  color: #162018;
+  border: 2px solid #3c463d;
+  min-height: 82px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.m287-lcd.is-abnormal { background: #e8c2be; color: #4d0d0f; border-color: #9e2a2e; }
+.m287-lcd.is-warn { background: #dfd5a7; color: #3d3105; border-color: #8c7216; }
+.m287-lcd-top {
+  display: flex;
+  justify-content: space-between;
+  font-size: 9.5px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  gap: 6px;
+}
+.m287-lcd-val {
+  font-family: var(--font-mono);
+  font-size: 20px;
+  font-weight: 800;
+  margin: 4px 0 2px;
+  line-height: 1.1;
+}
+.m287-lcd-hint {
+  font-size: 10px;
+  line-height: 1.32;
+  opacity: 0.92;
+}
+.m287-dial {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+.m287-range-btn {
+  padding: 6px 4px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: #131822;
+  color: #d0dae8;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.m287-range-btn.is-active {
+  background: #e6b82e;
+  border-color: #ffe285;
+  color: #161104;
+}
+.m287-ports {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 9.5px;
+  font-family: var(--font-mono);
+  color: #9ba8bd;
+  padding-top: 2px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.m287-com { color: #dce8f5; font-weight: 700; }
+.m287-jack-note { color: #f5c662; }
 
 /* Hide print sheet on screen */
 .prt-root { display: none; }

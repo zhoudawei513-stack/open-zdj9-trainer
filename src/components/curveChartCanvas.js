@@ -12,7 +12,13 @@ export function createCurveChartCanvas(container, callbacks = {}) {
   const header = document.createElement('div');
   header.className = 'trn-chart-header';
   header.innerHTML = `
-    <div class="trn-chart-title">三相动作电流曲线（T1–T6 阶段）</div>
+    <div class="trn-chart-title-group">
+      <div class="trn-chart-title">三相动作电流曲线（6.5s · T1–T6 阶段）</div>
+      <div class="trn-curve-badges" id="trn-curve-badges">
+        <span class="trn-dir-badge" id="trn-dir-badge">定位(D) → 反位(F)</span>
+        <span class="trn-outcome-badge is-ok" id="trn-outcome-badge">正常搬动到位</span>
+      </div>
+    </div>
     <div class="trn-chart-legend">
       <span class="trn-leg trn-leg-a"><i></i>A相</span>
       <span class="trn-leg trn-leg-b"><i></i>B相</span>
@@ -21,6 +27,8 @@ export function createCurveChartCanvas(container, callbacks = {}) {
     </div>
   `;
   wrap.appendChild(header);
+  const dirBadgeEl = header.querySelector('#trn-dir-badge');
+  const outcomeBadgeEl = header.querySelector('#trn-outcome-badge');
 
   const canvas = document.createElement('canvas');
   canvas.className = 'trn-chart-canvas';
@@ -64,9 +72,9 @@ export function createCurveChartCanvas(container, callbacks = {}) {
   });
 
   const getMaxTime = () => {
-    if (!scenario) return 4.4;
+    if (!scenario) return 6.8;
     const t = scenario.curveData.timeSec;
-    return t[t.length - 1] || 4.4;
+    return t[t.length - 1] || 6.8;
   };
 
   const getMaxCurrent = () => 4.6;
@@ -213,13 +221,27 @@ export function createCurveChartCanvas(container, callbacks = {}) {
         ctx.stroke();
       });
 
-      // 6) X axis ticks
+      // 6) X axis ticks (highlight 6.5s action completion)
       ctx.fillStyle = 'rgba(186, 200, 220, 0.72)';
       ctx.font = '10px "JetBrains Mono", Consolas, monospace';
       ctx.textAlign = 'center';
-      for (let t = 0; t <= maxT + 0.01; t += 0.8) {
+      [0, 1, 2, 3, 4, 5, 6, 6.5].forEach((t) => {
+        if (t > maxT + 0.01) return;
         const x = toX(t);
+        ctx.fillStyle = t === 6.5 ? '#f5c662' : 'rgba(186, 200, 220, 0.72)';
         ctx.fillText(`${t.toFixed(1)}s`, x, p.y + p.h + 15);
+      });
+
+      // Vertical marker line at 6.5s action end
+      if (maxT >= 6.5) {
+        const endX = toX(6.5);
+        ctx.strokeStyle = 'rgba(245, 198, 98, 0.45)';
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(endX, p.y);
+        ctx.lineTo(endX, p.y + p.h);
+        ctx.stroke();
+        ctx.setLineDash([]);
       }
 
       // 7) Playhead synced with 3D ZDJ9 cyclePos
@@ -268,7 +290,8 @@ export function createCurveChartCanvas(container, callbacks = {}) {
     if (!s) return;
     const diff = (s.a - s.ref).toFixed(2);
     const sign = Number(diff) >= 0 ? '+' : '';
-    readout.textContent = `${s.stageLabel} | t=${s.timeSec.toFixed(2)}s | A:${s.a.toFixed(2)}A B:${s.b.toFixed(2)}A C:${s.c.toFixed(2)}A | 基准:${s.ref.toFixed(2)}A (${sign}${diff}A)`;
+    const posLabel = ratio < 0.06 ? '定位(D)' : ratio > 0.90 ? '反位(F)' : '搬动中(D→F)';
+    readout.textContent = `${posLabel} | ${s.stageLabel} | t=${s.timeSec.toFixed(2)}s/6.5s | A:${s.a.toFixed(2)}A B:${s.b.toFixed(2)}A C:${s.c.toFixed(2)}A | 基准:${s.ref.toFixed(2)}A (${sign}${diff}A)`;
   };
 
   canvas.addEventListener('pointerdown', (e) => {
@@ -320,24 +343,38 @@ export function createCurveChartCanvas(container, callbacks = {}) {
       scenario = nextScenario;
       playheadRatio = 0;
       hoverRatio = null;
+      if (scenario?.curveData) {
+        dirBadgeEl.textContent = scenario.curveData.directionBadge || '定位(D) → 反位(F)';
+        outcomeBadgeEl.textContent = scenario.curveData.outcomeBadge || '';
+        outcomeBadgeEl.className = `trn-outcome-badge is-${scenario.curveData.outcomeSeverity || 'ok'}`;
+      }
       resize();
       if (scenario) updateReadout(0);
     },
     setPlayheadRatio: (ratio) => {
       playheadRatio = Math.max(0, Math.min(1, ratio));
       draw();
+      updateReadout(playheadRatio);
     },
     getPlayheadRatio: () => playheadRatio,
     exportPngDataUrl: () => {
       draw();
-      // Composite onto a crisp light-friendly high-contrast canvas for print sheets
       const out = document.createElement('canvas');
       out.width = 960;
-      out.height = 300;
+      out.height = 330;
       const octx = out.getContext('2d');
       octx.fillStyle = '#070e19';
       octx.fillRect(0, 0, out.width, out.height);
-      octx.drawImage(canvas, 0, 0, out.width, out.height);
+      if (scenario?.curveData) {
+        octx.fillStyle = '#f5c662';
+        octx.font = '700 15px "Microsoft YaHei", system-ui, sans-serif';
+        octx.fillText(
+          `${scenario.curveData.directionBadge || ''}  |  ${scenario.curveData.outcomeBadge || ''}  |  动作周期 6.5s`,
+          18,
+          24
+        );
+      }
+      octx.drawImage(canvas, 0, 32, out.width, out.height - 32);
       return out.toDataURL('image/png');
     },
     resize,

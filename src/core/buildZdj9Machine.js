@@ -2,10 +2,9 @@ import * as THREE from 'three';
 import { ZDJ9_PARTS } from '../data/zdj9PartsData.js';
 
 /**
- * Procedural 12-assembly ZDJ9 AC electric point machine with external
- * swallowtail locking linkage and four-stage coupled kinematics aligned
- * to the T1-T6 action current stages (T1 start, T2 unlock, T3-T5 throw,
- * T6 lock & slow-release tail).
+ * Procedural 12-assembly ZDJ9 AC electric point machine (internal locking
+ * configuration with rail-side adjusting rod & indication tie rods) and
+ * four-stage coupled kinematics aligned to the 6.5s T1-T6 action current stages.
  *
  * All markings and descriptions are neutral educational labels.
  */
@@ -1028,93 +1027,62 @@ export function buildZdj9Machine() {
     g.add(tieLinkRod);
   }
 
-  // [12] External swallowtail locking linkage & shims
-  let extLockRodMoverRef, nearCHookPivotRef, farCHookPivotRef, nearIndTieRef, farIndTieRef;
+  // [12] Internal-locking track connection: close-fit adjusting rod, insulated joint & indication tie rods
+  let intLinkRodMoverRef, nearIndTieRef, farIndTieRef;
   {
-    const g = registerPart(getPartSpec('extlock'));
+    const g = registerPart(getPartSpec('intlink'));
 
-    [
-      { zRail: 0.50, sign: -1 },
-      { zRail: 1.22, sign: 1 }
-    ].forEach(({ zRail, sign }) => {
-      const lockFrame = new THREE.Mesh(new THREE.BoxGeometry(0.092, 0.062, 0.086), lidSilverMat);
-      lockFrame.position.set(0.028, -0.044, zRail - sign * 0.055);
-      g.add(lockFrame);
+    intLinkRodMoverRef = new THREE.Group();
+    g.add(intLinkRodMoverRef);
 
-      const zOuter = zRail + sign * 0.052;
-      const yellowLPad = new THREE.Mesh(new THREE.BoxGeometry(0.116, 0.048, 0.008), safetyYellowMat);
-      yellowLPad.position.set(0.028, -0.028, zRail + sign * 0.032);
-      g.add(yellowLPad);
+    // Main horizontal throw connection / close-fit adjusting rod
+    const adjRodBar = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.72, 16), machinedSteelMat);
+    adjRodBar.rotation.x = Math.PI / 2;
+    adjRodBar.position.set(0.028, -0.048, 0.87);
+    intLinkRodMoverRef.add(adjRodBar);
 
-      const shimPack = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.052, 0.014), silverContactMat);
-      shimPack.position.set(0.028, -0.022, zOuter - sign * 0.006);
-      g.add(shimPack);
+    // Center insulated joint sleeve + 4 clamping bolts + yellow cotter pins
+    const insulSleeve = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.038, 0.14), insulPurpleMat);
+    insulSleeve.position.set(0.028, -0.048, 0.86);
+    intLinkRodMoverRef.add(insulSleeve);
 
-      const clampPlate = new THREE.Mesh(new THREE.BoxGeometry(0.128, 0.042, 0.018), housingCharcoalMat);
-      clampPlate.position.set(0.028, -0.028, zOuter + sign * 0.010);
-      g.add(clampPlate);
-
-      [-0.042, 0.042].forEach((bx) => {
-        const nut = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.022, 6), machinedSteelMat);
-        nut.rotation.x = Math.PI / 2;
-        nut.position.set(0.028 + bx, -0.028, zOuter + sign * 0.022);
-        g.add(nut);
-      });
-    });
-
-    extLockRodMoverRef = new THREE.Group();
-    g.add(extLockRodMoverRef);
-
-    const lockRodBar = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.034, 0.68), machinedSteelMat);
-    lockRodBar.position.set(0.028, -0.048, 0.87);
-    extLockRodMoverRef.add(lockRodBar);
-
-    const centerSplice = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.042, 0.16), lidSilverMat);
-    centerSplice.position.set(0.028, -0.048, 0.86);
-    extLockRodMoverRef.add(centerSplice);
-
-    [-0.056, -0.019, 0.019, 0.056].forEach((sz) => {
-      const vBolt = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.056, 6), machinedSteelMat);
+    [-0.046, -0.015, 0.015, 0.046].forEach((sz) => {
+      const vBolt = new THREE.Mesh(new THREE.CylinderGeometry(0.0052, 0.0052, 0.052, 6), machinedSteelMat);
       vBolt.position.set(0.028, -0.044, 0.86 + sz);
-      extLockRodMoverRef.add(vBolt);
-      const yPin = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.0035, 0.0035), safetyYellowMat);
-      yPin.position.set(0.028, -0.015, 0.86 + sz);
-      extLockRodMoverRef.add(yPin);
+      intLinkRodMoverRef.add(vBolt);
+      const yPin = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.0035, 0.0035), safetyYellowMat);
+      yPin.position.set(0.028, -0.017, 0.86 + sz);
+      intLinkRodMoverRef.add(yPin);
     });
 
-    [0.58, 1.14].forEach((wz) => {
-      const wedge = new THREE.Mesh(new THREE.BoxGeometry(0.054, 0.044, 0.058), darkHardSteelMat);
-      wedge.position.set(0.028, -0.046, wz);
-      extLockRodMoverRef.add(wedge);
+    // Near & far switch-blade tip lugs + dual hex close-fit adjusting nuts
+    [0.58, 1.14].forEach((wz, idx) => {
+      const sign = idx === 0 ? -1 : 1;
+      const tipLug = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.044, 0.052), housingCharcoalMat);
+      tipLug.position.set(0.028, -0.046, wz);
+      intLinkRodMoverRef.add(tipLug);
+
+      // Dual hex lock nuts for internal-locking close-fit adjustment
+      [wz - sign * 0.042, wz + sign * 0.042].forEach((nz) => {
+        const hexNut = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.014, 6), brassGoldMat);
+        hexNut.rotation.x = Math.PI / 2;
+        hexNut.position.set(0.028, -0.048, nz);
+        intLinkRodMoverRef.add(hexNut);
+      });
+
+      const insulWasher = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.021, 0.008, 16), safetyYellowMat);
+      insulWasher.rotation.x = Math.PI / 2;
+      insulWasher.position.set(0.028, -0.048, wz - sign * 0.031);
+      intLinkRodMoverRef.add(insulWasher);
     });
 
-    const createCrescentLockHook = (dirSign) => {
-      const hookPivot = new THREE.Group();
-      const arc = new THREE.Mesh(new THREE.TorusGeometry(0.044, 0.012, 12, 22, Math.PI * 1.28), lidSilverMat);
-      arc.rotation.y = Math.PI / 2;
-      arc.rotation.x = dirSign > 0 ? -0.35 : Math.PI - 0.35;
-      hookPivot.add(arc);
-
-      const pinBoss = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.044, 14), brassGoldMat);
-      pinBoss.rotation.z = Math.PI / 2;
-      hookPivot.add(pinBoss);
-      return hookPivot;
-    };
-
-    nearCHookPivotRef = createCrescentLockHook(-1);
-    nearCHookPivotRef.position.set(0.028, -0.026, 0.59);
-    g.add(nearCHookPivotRef);
-
-    farCHookPivotRef = createCrescentLockHook(1);
-    farCHookPivotRef.position.set(0.028, -0.026, 1.13);
-    g.add(farCHookPivotRef);
-
-    nearIndTieRef = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.0085, 0.14, 12), machinedSteelMat);
+    // Short & long indication tie rods connecting switch blades to dual stacked indication rods
+    nearIndTieRef = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.16, 12), machinedSteelMat);
     nearIndTieRef.rotation.x = Math.PI / 2;
     nearIndTieRef.position.set(-0.105, -0.044, 0.60);
     g.add(nearIndTieRef);
 
-    farIndTieRef = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.0085, 0.62, 12), machinedSteelMat);
+    farIndTieRef = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.62, 12), machinedSteelMat);
     farIndTieRef.rotation.x = Math.PI / 2;
     farIndTieRef.position.set(-0.105, -0.012, 0.85);
     g.add(farIndTieRef);
@@ -1138,8 +1106,9 @@ export function buildZdj9Machine() {
 
   let scenarioKinematics = {
     mode: 'normal', // 'normal' | 'jam_midway' | 't6_no_tail' | 't7_normal_mech_loss_ind'
-    jamWindow: [0.38, 0.54],
-    gapMm: 2.0,
+    jamWindow: [0.38, 0.50],
+    normalGapMm: 2.0,
+    reverseGapMm: 2.0,
     contactsEngaged: true
   };
   let lastElapsed = 0;
@@ -1271,8 +1240,9 @@ export function buildZdj9Machine() {
   const setScenarioKinematics = (cfg = {}) => {
     scenarioKinematics = {
       mode: cfg.mode || 'normal',
-      jamWindow: Array.isArray(cfg.jamWindow) ? cfg.jamWindow : [0.38, 0.54],
-      gapMm: typeof cfg.gapMm === 'number' ? cfg.gapMm : 2.0,
+      jamWindow: Array.isArray(cfg.jamWindow) ? cfg.jamWindow : [0.38, 0.50],
+      normalGapMm: typeof cfg.normalGapMm === 'number' ? cfg.normalGapMm : 2.0,
+      reverseGapMm: typeof cfg.reverseGapMm === 'number' ? cfg.reverseGapMm : 2.0,
       contactsEngaged: cfg.contactsEngaged !== false
     };
   };
@@ -1314,20 +1284,19 @@ export function buildZdj9Machine() {
       p <= scenarioKinematics.jamWindow[1];
     const jamJitterZ = inJamWindow ? Math.sin(lastElapsed * 38.0) * 0.006 : 0.0;
 
-    // Visible indication-rod gap offset when gapMm deviates from nominal 2.0mm (e.g. T6 card-notch fault)
+    // Indication-rod gap offset applies specifically when moving into the fault position
+    const activeGapMm = p >= 0.5 ? scenarioKinematics.reverseGapMm : scenarioKinematics.normalGapMm;
     const gapDeviationZ =
-      scenarioKinematics.mode === 't6_no_tail'
-        ? THREE.MathUtils.clamp((scenarioKinematics.gapMm - 2.0) * 0.007, -0.025, 0.025)
+      scenarioKinematics.mode === 't6_no_tail' && p >= 0.5
+        ? THREE.MathUtils.clamp((activeGapMm - 2.0) * 0.008 * Math.min(1, (p - 0.5) / 0.35), -0.025, 0.025)
         : 0.0;
 
     if (throwRodMoverRef) throwRodMoverRef.position.z = rodZ + trailShiftZ + jamJitterZ;
-    if (extLockRodMoverRef) extLockRodMoverRef.position.z = rodZ + trailShiftZ + jamJitterZ;
+    if (intLinkRodMoverRef) intLinkRodMoverRef.position.z = rodZ + trailShiftZ + jamJitterZ;
     if (upperIndRodRef) upperIndRodRef.position.z = rodZ + trailShiftZ * 0.75 + gapDeviationZ;
     if (lowerIndRodRef) lowerIndRodRef.position.z = rodZ + trailShiftZ * 0.55 + gapDeviationZ;
     if (nearIndTieRef) nearIndTieRef.position.z = 0.60 + rodZ;
     if (farIndTieRef) farIndTieRef.position.z = 0.85 + rodZ;
-    if (nearCHookPivotRef) nearCHookPivotRef.position.z = 0.59 + rodZ;
-    if (farCHookPivotRef) farCHookPivotRef.position.z = 1.13 + rodZ;
 
     let lockEngage = 0;
     if (p < 0.16) lockEngage = 1.0 - p / 0.16;
@@ -1336,11 +1305,6 @@ export function buildZdj9Machine() {
       blackLockDogRef.position.x = THREE.MathUtils.lerp(0.024, 0.002, lockEngage);
       blackLockDogRef.position.z = 0.0;
     }
-
-    const farLockAmt = p < 0.18 ? 1.0 - p / 0.18 : 0.0;
-    const nearLockAmt = p > 0.82 ? (p - 0.82) / 0.18 : 0.0;
-    if (farCHookPivotRef) farCHookPivotRef.rotation.x = THREE.MathUtils.lerp(0.42, 0.0, farLockAmt);
-    if (nearCHookPivotRef) nearCHookPivotRef.rotation.x = THREE.MathUtils.lerp(-0.42, 0.0, nearLockAmt);
 
     if (snapBladeFrontRef && snapBladeRearRef) {
       const compress = Math.sin(p * Math.PI) * 0.010;
@@ -1369,8 +1333,9 @@ export function buildZdj9Machine() {
       const atNormal = p < 0.06;
       const atReverse = p > 0.94;
       const t6Blocked = scenarioKinematics.mode === 't6_no_tail' && atReverse;
+      const forceOpenAtReverse = !scenarioKinematics.contactsEngaged && atReverse;
 
-      if (t6Blocked || !scenarioKinematics.contactsEngaged) {
+      if (t6Blocked || forceOpenAtReverse) {
         // Check pillar blocked on rod crest; moving contacts stay un-engaged (no T6 tail)
         if (checkPillarPairRef) checkPillarPairRef.position.y = 0.026;
         if (movingContactFrontRef) movingContactFrontRef.rotation.x = 0.0;
@@ -1426,7 +1391,7 @@ export function buildZdj9Machine() {
     { id: 'SW_IND_CONTACT', partId: 'switchgroup', localPos: [-0.055, 0.145, 0.132], label: '开闭器表示接点' },
     { id: 'TERM_IND_X1_X3', partId: 'housing', localPos: [-0.245, 0.045, -0.10], label: '端子排表示回路' },
     { id: 'TERM_POWER_X1_X2', partId: 'housing', localPos: [-0.245, 0.045, 0.11], label: '端子排三相启动' },
-    { id: 'SLIDE_PLATE_MID', partId: 'extlock', localPos: [0.028, 0.025, 0.86], label: '滑床板与外锁闭' }
+    { id: 'SLIDE_PLATE_MID', partId: 'intlink', localPos: [0.028, 0.025, 0.86], label: '滑床板与密贴调整杆' }
   ];
 
   const getTestPointWorldAnchors = () => {

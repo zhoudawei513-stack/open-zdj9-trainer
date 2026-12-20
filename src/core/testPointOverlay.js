@@ -82,7 +82,7 @@ export function createTestPointOverlay(layerEl, callbacks = {}) {
     return btn;
   };
 
-  const showProbeResult = ({ pointId, label, toolUsed, result, isError = false }) => {
+  const showProbeResult = ({ pointId, label, toolUsed, result, isError = false, positionTag = '', gapSummary = null }) => {
     probeCard.hidden = false;
     const isFeeler = pointId === 'BP_GAP_CHECK' && toolUsed === 'feeler_gauge';
     const isAbn = result?.status === 'abnormal' || isError;
@@ -93,7 +93,16 @@ export function createTestPointOverlay(layerEl, callbacks = {}) {
       const gapVal = gapMatch ? parseFloat(gapMatch[1]) : 2.0;
       const pct = Math.max(8, Math.min(96, (gapVal / 5.0) * 100));
       const inRange = gapVal >= 1.5 && gapVal <= 2.5;
+      const pairHtml = gapSummary
+        ? `
+          <div class="trn-gap-pair">
+            <span class="trn-gap-chip ${gapSummary.active === 'normal' ? 'is-cur' : ''} ${gapSummary.normalMm >= 1.5 && gapSummary.normalMm <= 2.5 ? 'is-ok' : 'is-bad'}">定位(D): ${gapSummary.normalMm.toFixed(1)}mm</span>
+            <span class="trn-gap-chip ${gapSummary.active === 'reverse' ? 'is-cur' : ''} ${gapSummary.reverseMm >= 1.5 && gapSummary.reverseMm <= 2.5 ? 'is-ok' : 'is-bad'}">反位(F)${gapSummary.faultPos === 'reverse' ? '[故障位]' : ''}: ${gapSummary.reverseMm.toFixed(1)}mm</span>
+          </div>
+        `
+        : '';
       visualHtml = `
+        ${pairHtml}
         <div class="trn-feeler-viz">
           <div class="trn-feeler-scale">
             <div class="trn-feeler-safe" title="标准范围 2±0.5 mm"></div>
@@ -108,7 +117,7 @@ export function createTestPointOverlay(layerEl, callbacks = {}) {
 
     const toolLabelMap = {
       feeler_gauge: '虚拟塞尺',
-      electrical_probe: '电气测笔（通断/电压）',
+      meter_287c: '287C 万用表',
       inspect: '目视排查'
     };
 
@@ -116,7 +125,7 @@ export function createTestPointOverlay(layerEl, callbacks = {}) {
     probeCard.innerHTML = `
       <div class="trn-probe-head">
         <div>
-          <div class="trn-probe-kicker">${toolLabelMap[toolUsed] || '现场测量'} · ${pointId}</div>
+          <div class="trn-probe-kicker">${toolLabelMap[toolUsed] || '现场测量'} · ${positionTag || pointId}</div>
           <div class="trn-probe-title">${label}</div>
         </div>
         <button type="button" class="trn-icon-btn" id="trn-close-probe" aria-label="关闭测量弹窗">✕</button>

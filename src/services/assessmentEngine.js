@@ -138,6 +138,9 @@ export function createAssessmentEngine() {
     if (flags.redLinesTriggered.has('WRONG_TOOL_SAFETY')) {
       notes.push('曾使用不符合安全规范的工具触碰带电测点。');
     }
+    if (flags.redLinesTriggered.has('WRONG_METER_RANGE')) {
+      notes.push('曾在带电状态下将 287C 万用表置于电阻/通断/二极管档测量，存在烧表风险。');
+    }
     if (hitReq < reqPoints.length) {
       notes.push(`关键测点排查覆盖不足（已完成 ${hitReq}/${reqPoints.length}）。`);
     }
@@ -145,7 +148,7 @@ export function createAssessmentEngine() {
       notes.push(`故障定性有误，正确答案应为：${scenario.correctDiagnosis}（${scenario.title}）。`);
     }
     if (notes.length === 0) {
-      notes.push('完整遵循“审曲线 → 安全确认 → 拆盖观察 → 工具实测 → 准确判定 → 规范处置”闭环流程，表现优异。');
+      notes.push('完整遵循“审曲线 → 安全确认 → 拆盖观察 → 塞尺与 287C 实测 → 准确判定 → 规范处置”闭环流程，表现优异。');
     }
 
     return {

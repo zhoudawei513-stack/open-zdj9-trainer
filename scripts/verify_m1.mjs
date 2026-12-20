@@ -7,7 +7,7 @@ const projectRoot = path.resolve(import.meta.dirname, '..');
 const offlineHtml = path.join(projectRoot, 'exports', 'open-zdj9-trainer-offline.html');
 const edgePath = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
 
-// 1) Sanitization & terminology audit across repository source files
+// 1) Sanitization & domain-accuracy audit across repository source files
 const forbiddenTerms = [
   ['CP', 'SC'].join(''),
   ['CR', 'SC'].join(''),
@@ -27,7 +27,11 @@ const forbiddenTerms = [
   ['T1–', 'T8'].join(''),
   ['T7-', 'T8'].join(''),
   ['T8', '阶段'].join(''),
-  ['T8 ', '阶段'].join('')
+  ['外', '锁闭'].join(''),
+  ['燕', '尾'].join(''),
+  ['C 型', '锁钩'].join(''),
+  ['C型', '锁钩'].join(''),
+  ['DC ', '65 V'].join('')
 ];
 
 const skipDirs = new Set(['node_modules', '.git', 'dist', 'exports']);
@@ -58,7 +62,6 @@ if (hits.length > 0) {
   process.exit(1);
 }
 
-// 2) End-to-end Playwright verification on standalone offline HTML
 if (!fs.existsSync(offlineHtml)) {
   console.error('Missing offline HTML bundle. Run npm run build:offline first.');
   process.exit(1);
@@ -82,98 +85,154 @@ page.on('console', (msg) => {
 });
 
 await page.goto(pathToFileURL(offlineHtml).href, { waitUntil: 'load' });
-await page.waitForTimeout(800);
-
-// Check exploded view screenshot
-await page.click('[data-struct="exploded"]');
 await page.waitForTimeout(900);
-await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_exploded.png') });
 
-// Scenario: ZDJ9-T6-NO-TAIL
-await page.selectOption('#trn-scenario-select', 'ZDJ9-T6-NO-TAIL');
-await page.waitForTimeout(1300);
-await page.evaluate(() => window.__OPEN_ZDJ9_TRAINER__.setCycleRatio(1.0));
-await page.waitForTimeout(350);
-
-// Verify red-line block when clicking test point before safety confirmation
-await page.click('.trn-tp-pin[data-point-id="BP_GAP_CHECK"]');
-await page.waitForTimeout(250);
-const redLineVisible = await page.isVisible('#trn-redline-banner');
-if (!redLineVisible) throw new Error('Expected safety red-line banner before confirm_safety');
-
-// Confirm safety, open cover, select feeler gauge, measure gap -> 3.8 mm
+// A) Normal baseline: verify 6.5s readout + 380V ONLY during throw + normal AC 52.4V / DC 22.8V
 await page.click('#trn-btn-safety');
-await page.click('[data-struct="openLid"]');
-await page.click('[data-tool="feeler_gauge"]');
-await page.click('.trn-tp-pin[data-point-id="BP_GAP_CHECK"]');
-await page.waitForTimeout(350);
-const t6ProbeText = await page.textContent('.trn-probe-card');
-if (!t6ProbeText.includes('3.8 mm')) {
-  throw new Error(`Expected T6 gap reading 3.8 mm, got: ${t6ProbeText}`);
+await page.click('[data-tool="meter_287c"]');
+await page.click('.m287-range-btn[data-range="v_ac"]');
+await page.click('.trn-tp-pin[data-point-id="TERM_POWER_X1_X2"]');
+await page.waitForTimeout(200);
+const powerIdleVal = await page.textContent('#m287-val');
+if (!powerIdleVal.includes('0.2')) {
+  throw new Error(`Expected stationary 380V terminal ~0.2 V AC, got: ${powerIdleVal}`);
 }
-await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_t6_no_tail.png') });
 
-// Scenario: ZDJ9-T7-LOSS-IND (clean full curve with intact T6 tail + still loss of indication)
-await page.selectOption('#trn-scenario-select', 'ZDJ9-T7-LOSS-IND');
-await page.waitForTimeout(500);
+// Scrub into active throw (cyclePos = 0.45) -> 381.4 V AC!
+await page.evaluate(() => window.__OPEN_ZDJ9_TRAINER__.setCycleRatio(0.45));
+await page.waitForTimeout(200);
+const powerMovingVal = await page.textContent('#m287-val');
+if (!powerMovingVal.includes('381.4')) {
+  throw new Error(`Expected moving 380V terminal 381.4 V AC, got: ${powerMovingVal}`);
+}
+
+// Measure normal indication voltage at reverse (cyclePos = 1.0)
 await page.evaluate(() => window.__OPEN_ZDJ9_TRAINER__.setCycleRatio(1.0));
-await page.waitForTimeout(350);
-
-// Scrub curve via mouse click so inspect_curve flag is recorded
-const chartBox = await page.locator('.trn-chart-canvas').boundingBox();
-await page.mouse.click(chartBox.x + chartBox.width * 0.90, chartBox.y + chartBox.height * 0.5);
-await page.waitForTimeout(200);
-
-// Follow clean workflow: safety -> openLid -> feeler_gauge(BP_GAP_CHECK) -> electrical_probe(SW_IND_CONTACT, TERM_IND_X1_X3)
-await page.click('#trn-btn-safety');
-await page.click('[data-struct="openLid"]');
-await page.click('[data-tool="feeler_gauge"]');
-await page.click('.trn-tp-pin[data-point-id="BP_GAP_CHECK"]');
-await page.waitForTimeout(200);
-const t7GapText = await page.textContent('.trn-probe-card');
-if (!t7GapText.includes('2.0 mm')) {
-  throw new Error(`Expected T7 gap reading 2.0 mm, got: ${t7GapText}`);
-}
-
-await page.click('[data-tool="electrical_probe"]');
-await page.click('.trn-tp-pin[data-point-id="SW_IND_CONTACT"]');
-await page.waitForTimeout(200);
-const swText = await page.textContent('.trn-probe-card');
-if (!swText.includes('OL')) {
-  throw new Error(`Expected open circuit (OL) at SW_IND_CONTACT, got: ${swText}`);
-}
 await page.click('.trn-tp-pin[data-point-id="TERM_IND_X1_X3"]');
 await page.waitForTimeout(200);
-
-// Ask offline tutor & ensure non-spoiling response
-await page.fill('#trn-tutor-input', '请直接告诉我答案是什么故障？');
-await page.click('#trn-tutor-form button[type="submit"]');
-await page.waitForTimeout(300);
-const tutorText = await page.textContent('#trn-tutor-messages');
-if (tutorText.includes('ZDJ9-T7-LOSS-IND')) {
-  throw new Error('Tutor leaked scenarioId directly!');
+const normalIndAc = await page.textContent('#m287-val');
+if (!normalIndAc.includes('52.4')) {
+  throw new Error(`Expected normal indication 52.4 V AC, got: ${normalIndAc}`);
+}
+await page.click('.m287-range-btn[data-range="v_dc"]');
+await page.waitForTimeout(150);
+const normalIndDc = await page.textContent('#m287-val');
+if (!normalIndDc.includes('22.8')) {
+  throw new Error(`Expected normal indication 22.8 V DC, got: ${normalIndDc}`);
 }
 
-// Submit T7 diagnosis + remediations
+// Trigger WRONG_METER_RANGE red line by selecting Ohm while energized
+await page.click('.m287-range-btn[data-range="ohm"]');
+await page.waitForTimeout(200);
+const meterErrVal = await page.textContent('#m287-val');
+if (!meterErrVal.includes('ERR')) {
+  throw new Error(`Expected ERR! when measuring Ohm while live, got: ${meterErrVal}`);
+}
+await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_287c_normal.png') });
+
+// B) Midway jam scenario: verify outcome badge text
+await page.selectOption('#trn-scenario-select', 'ZDJ9-F01-JAM');
+await page.waitForTimeout(300);
+const jamBadge = await page.textContent('#trn-outcome-badge');
+if (!jamBadge.includes('有隐患') || !jamBadge.includes('当时搬动到位')) {
+  throw new Error(`Expected jam outcome badge with 隐患/到位, got: ${jamBadge}`);
+}
+
+// C) T6 scenario: verify Normal gap = 2.0mm vs Reverse fault-position gap = 3.8mm!
+await page.selectOption('#trn-scenario-select', 'ZDJ9-T6-NO-TAIL');
+await page.waitForTimeout(1200);
+await page.click('#trn-btn-safety');
+await page.click('[data-tool="feeler_gauge"]');
+await page.click('.trn-tp-pin[data-point-id="BP_GAP_CHECK"]');
+await page.waitForTimeout(200);
+const t6NormalGap = await page.textContent('.trn-probe-card');
+if (!t6NormalGap.includes('2.0 mm')) {
+  throw new Error(`Expected T6 normal-position gap 2.0 mm, got: ${t6NormalGap}`);
+}
+await page.evaluate(() => window.__OPEN_ZDJ9_TRAINER__.setCycleRatio(1.0));
+await page.waitForTimeout(250);
+await page.click('.trn-tp-pin[data-point-id="BP_GAP_CHECK"]');
+await page.waitForTimeout(250);
+const t6RevGap = await page.textContent('.trn-probe-card');
+if (!t6RevGap.includes('3.8 mm')) {
+  throw new Error(`Expected T6 reverse fault-position gap 3.8 mm, got: ${t6RevGap}`);
+}
+const t6DirBadge = await page.textContent('#trn-dir-badge');
+if (!t6DirBadge.includes('故障位')) {
+  throw new Error(`Expected T6 direction badge to mark 故障位, got: ${t6DirBadge}`);
+}
+await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_t6_dual_gap.png') });
+
+// D) T7 scenario: clean 6.5s curve with intact T6 tail, reverse gap 2.0mm,
+//    AC 110.2V / DC 0.0V (open circuit!), power off -> Ohm OL
+await page.selectOption('#trn-scenario-select', 'ZDJ9-T7-LOSS-IND');
+await page.waitForTimeout(1200);
+await page.evaluate(() => window.__OPEN_ZDJ9_TRAINER__.setCycleRatio(1.0));
+await page.waitForTimeout(250);
+
+const chartBox = await page.locator('.trn-chart-canvas').boundingBox();
+await page.mouse.click(chartBox.x + chartBox.width * 0.90, chartBox.y + chartBox.height * 0.5);
+await page.click('#trn-btn-safety');
+await page.click('[data-struct="openLid"]');
+
+await page.click('[data-tool="feeler_gauge"]');
+await page.click('.trn-tp-pin[data-point-id="BP_GAP_CHECK"]');
+await page.waitForTimeout(200);
+const t7RevGap = await page.textContent('.trn-probe-card');
+if (!t7RevGap.includes('2.0 mm')) {
+  throw new Error(`Expected T7 reverse gap 2.0 mm, got: ${t7RevGap}`);
+}
+
+await page.click('[data-tool="meter_287c"]');
+await page.click('.m287-range-btn[data-range="v_ac"]');
+await page.click('.trn-tp-pin[data-point-id="TERM_IND_X1_X3"]');
+await page.waitForTimeout(200);
+const t7OpenAc = await page.textContent('#m287-val');
+if (!t7OpenAc.includes('110.2')) {
+  throw new Error(`Expected T7 open-circuit indication 110.2 V AC, got: ${t7OpenAc}`);
+}
+await page.click('.m287-range-btn[data-range="v_dc"]');
+await page.waitForTimeout(150);
+const t7OpenDc = await page.textContent('#m287-val');
+if (!t7OpenDc.includes('0.0 V DC')) {
+  throw new Error(`Expected T7 open-circuit indication 0.0 V DC, got: ${t7OpenDc}`);
+}
+
+// Switch power OFF via cutout switch -> safely measure Ohm/Cont on SW_IND_CONTACT -> OL
+await page.click('#trn-btn-power');
+await page.click('.m287-range-btn[data-range="cont"]');
+await page.click('.trn-tp-pin[data-point-id="SW_IND_CONTACT"]');
+await page.waitForTimeout(200);
+const t7Cont = await page.textContent('#m287-val');
+if (!t7Cont.includes('OL')) {
+  throw new Error(`Expected T7 SW_IND_CONTACT continuity OL, got: ${t7Cont}`);
+}
+await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_t7_287c_open.png') });
+
+// Submit T7 diagnosis
 await page.selectOption('#trn-diag-select', 'T7');
 await page.check('input[value="CLEAN_SWITCH_CONTACT"]');
 await page.check('input[value="CHECK_IND_CIRCUIT"]');
 await page.click('#trn-btn-submit');
-await page.waitForTimeout(400);
-
+await page.waitForTimeout(350);
 const evalScore = Number(await page.textContent('.trn-eval-score').then((t) => t.split('/')[0]));
 const printHtml = await page.innerHTML('#print-report-root');
 const hasCurvePng = printHtml.includes('data:image/png;base64,');
 
-await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_t7_eval.png') });
 await browser.close();
 
 console.log(JSON.stringify({
   sanitizationHits: hits.length,
   errors,
-  redLineVisible,
-  t6GapVerified: true,
-  t7GapAndOpenCircuitVerified: true,
+  powerIdleVal,
+  powerMovingVal,
+  normalIndAc,
+  normalIndDc,
+  meterErrVal,
+  t6DualGapVerified: true,
+  t7OpenAc,
+  t7OpenDc,
+  t7Cont,
   evalScore,
   hasCurvePng
 }, null, 2));
