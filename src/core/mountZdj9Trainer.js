@@ -10,6 +10,7 @@ import { createMaintenanceUI } from '../components/maintenanceUI.js';
 import { createTutorPanel } from '../components/tutorPanel.js';
 import { createEvaluationSheet } from '../components/evaluationSheet.js';
 import { createVirtual287CMeter } from '../components/virtual287CMeter.js';
+import { createVirtualForceMeter } from '../components/virtualForceMeter.js';
 import { createAssessmentEngine } from '../services/assessmentEngine.js';
 import { createMaintenanceEngine } from '../services/maintenanceEngine.js';
 import { createTutorAdapter } from '../services/tutorAdapter.js';
@@ -130,10 +131,13 @@ export function mountZdj9Trainer(container, options = {}) {
   let cyclePos = 0.0;
   let disposed = false;
 
-  // Hand crank animation state
+  // Hand crank & force-gauge animation state
   let crankInserted = false;
   let crankSpinAnim = { active: false, phase: 0, targetReboundDeg: 14 };
-  let gaugeBlockMode = 'none'; // 'none' | '2mm' | '4mm'
+  let gaugeBlockMode = 'none'; // 'none' | '2mm' | '4mm' | '6mm'
+  let forceSlipTimer = 0.0;
+  let forceMeasuredFwd = { C: null, D: null };
+  let forceMeasuredRev = { C: null, D: null };
 
   const camTargetPos = new THREE.Vector3(...CAMERA_PRESETS.overview.pos);
   const camTargetLook = new THREE.Vector3(...CAMERA_PRESETS.overview.target);
@@ -205,6 +209,174 @@ export function mountZdj9Trainer(container, options = {}) {
   const meter = createVirtual287CMeter(viewportEl, {
     onRangeChange: () => {
       if (lastMeterPointId) refreshMeterReading(lastMeterPointId, false);
+    }
+  });
+
+  // Standalone portable digital Traction / Friction Force Gauge (FY-15K)
+  // Physically independent instrument — NEVER nested inside 287C.
+  const openForceMeterFor = (targetMachine = null) => {
+    const m = targetMachine || forceMeter.getMachine();
+    forceMeter.setMachine(m);
+    meter.hide();
+    overlay.hideProbe();
+    activeMaintTool = 'force_gauge';
+    maintUI.setToolActive('force_gauge');
+    overlay.setActiveTool('force_gauge');
+    forceMeter.show();
+    if (m === 'D') {
+      bench.setDMachineLidOpen(true);
+      flyToPreset('d_machine');
+    } else {
+      flyToPreset('overview');
+    }
+    const st = maintEngine.getState();
+    bench.setForceRigState({
+      inserted: Boolean(st?.forceObstacleInserted),
+      targetMachine: m,
+      slipping: forceSlipTimer > 0
+    });
+  };
+
+  const renderForceResult = (m, dir, valueKn) => {
+    const ft = activeMaintScenario.forceTest?.[m];
+    const st = maintEngine.getState();
+    const isCalibrated = m === 'D' ? st.forceCalibratedD : false;
+    const fwdKn = isCalibrated ? ft.nominalKn : ft.fwdKn;
+    const revKn = isCalibrated ? Number((ft.nominalKn - 0.10).toFixed(2)) : ft.revKn;
+    const firstKn = isCalibrated ? Number((ft.nominalKn + 0.18).toFixed(2)) : ft.firstKn;
+    const activeVal = valueKn !== undefined ? valueKn : (dir === 'rev' ? revKn : fwdKn);
+    const outOfRange = activeVal < ft.minKn || activeVal > ft.maxKn || (ft.needsCalibrate && !isCalibrated);
+
+    const diffVal = forceMeasuredFwd[m] != null && forceMeasuredRev[m] != null
+      ? Math.abs(forceMeasuredFwd[m] - forceMeasuredRev[m])
+      : Math.abs(fwdKn - revKn);
+    const firstDiff = Math.abs(firstKn - activeVal);
+
+    forceMeter.setReading({
+      stageTag: `${m}机 · ${dir === 'rev' ? '反向' : '正向'}空转峰值保持`,
+      value: `${activeVal.toFixed(2)} kN`,
+      ratioPct: (activeVal / 10.0) * 100,
+      status: outOfRange ? 'abnormal' : 'normal',
+      fwdText: forceMeasuredFwd[m] != null ? `${forceMeasuredFwd[m].toFixed(2)} kN` : '待测',
+      revText: forceMeasuredRev[m] != null ? `${forceMeasuredRev[m].toFixed(2)} kN` : '待测',
+      diffText: `${diffVal.toFixed(2)} kN`,
+      firstText: `${firstDiff.toFixed(2)} kN`,
+      hint: outOfRange
+        ? (ft.issueHint || `⚠ ${m}机摩擦力超出额定窗口（${ft.minKn}–${ft.maxKn} kN）！`)
+        : `✓ 合格！额定窗口 ${ft.minKn}–${ft.maxKn} kN，转换阻力 ${ft.resistKn.toFixed(1)} kN（≤4.0 kN）。测毕请撤除 15mm 障碍物复位。`,
+      showCalibrate: outOfRange && Boolean(ft.needsCalibrate && !isCalibrated),
+      calibrateLabel: `🔧 拆止动卡板 · 标调 ${m}机摩擦压母并复测`
+    });
+  };
+
+  const forceMeter = createVirtualForceMeter(viewportEl, {
+    onSelectMachine: (m) => {
+      const st = maintEngine.getState();
+      if (m === 'D') {
+        bench.setDMachineLidOpen(true);
+        flyToPreset('d_machine');
+      } else {
+        flyToPreset('overview');
+      }
+      bench.setForceRigState({ inserted: Boolean(st?.forceObstacleInserted), targetMachine: m, slipping: false });
+      forceMeter.resetReadout(m);
+    },
+    onInsertObstacle: () => {
+      const st = maintEngine.getState();
+      const m = forceMeter.getMachine();
+      if (!st.safetyConfirmed) {
+        const rl = maintEngine.triggerRedLine('NO_SAFETY_CONFIRM', '未执行联控安全确认即夹入 15mm 障碍物！');
+        maintUI.showRedLine(`${rl.message}${rl.penalty > 0 ? `（扣 ${rl.penalty} 分）` : ''}`);
+        forceMeter.setReading({ stageTag: '安全拦截', value: 'ERR!', ratioPct: 0, status: 'abnormal', hint: '请先点击左侧「☐ 联控与安全确认」' });
+        syncMaintSteps();
+        return;
+      }
+      if (powerState === 'live') {
+        const rl = maintEngine.triggerRedLine('FORCE_TEST_WITHOUT_CUTOFF', '未断开安全开关遮断器即向尖轨间夹入 15mm 障碍物或安装拉力测试仪传感器！');
+        maintUI.showRedLine(`${rl.message}${rl.penalty > 0 ? `（扣 ${rl.penalty} 分）` : ''}`);
+        forceMeter.setReading({
+          stageTag: '带电违章拦截',
+          value: 'ERR!',
+          ratioPct: 0,
+          status: 'abnormal',
+          hint: '⚠ 严禁带电夹入 15mm 障碍物！请先切换【🔒 遮断断电】后再安装测力传感器。'
+        });
+        syncMaintSteps();
+        return;
+      }
+      st.forceObstacleInserted = true;
+      st.forceObstacleCleared = false;
+      forceMeter.setObstacleInserted(true);
+      bench.setForceRigState({ inserted: true, targetMachine: m, slipping: false });
+      maintEngine.record('insert_force_obstacle', `断电确认后在 ${m}机牵引点夹入 15mm 障碍物并挂装 FY-15K 传感器`);
+      forceMeter.setReading({
+        stageTag: '15mm 障碍物已就位',
+        value: '0.00 kN',
+        ratioPct: 0,
+        status: 'warn',
+        hint: '下一步：请点击左侧【🔒 遮断断电】恢复【⚡ 带电运行】，然后点击 ②正向/③反向空转测力！'
+      });
+      overlay.markChecked('FORCE_TEST_POINT');
+      syncMaintSteps();
+    },
+    onRunSlipTest: (dir) => {
+      const st = maintEngine.getState();
+      const m = forceMeter.getMachine();
+      if (!st.forceObstacleInserted) {
+        forceMeter.setReading({ stageTag: '未安装障碍物', value: '0.00 kN', ratioPct: 0, status: 'warn', hint: '请先执行 ① 断电夹入 15mm 障碍物与传感器！' });
+        return;
+      }
+      if (powerState !== 'live') {
+        forceMeter.setReading({ stageTag: '遮断器断开', value: '0.00 kN', ratioPct: 0, status: 'warn', hint: '请先切换回【⚡ 带电运行】后再进行正/反向空转打滑测力！' });
+        return;
+      }
+      const ft = activeMaintScenario.forceTest?.[m];
+      const isCalibrated = m === 'D' ? st.forceCalibratedD : false;
+      const val = dir === 'rev'
+        ? (isCalibrated ? Number((ft.nominalKn - 0.10).toFixed(2)) : ft.revKn)
+        : (isCalibrated ? ft.nominalKn : ft.fwdKn);
+      if (dir === 'rev') forceMeasuredRev[m] = val;
+      else forceMeasuredFwd[m] = val;
+      if (m === 'D') st.forceTestedD = true;
+      else st.forceTestedC = true;
+      forceSlipTimer = 0.9;
+      bench.setForceRigState({ inserted: true, targetMachine: m, slipping: true });
+      playMeterBeep();
+      maintEngine.record('force_slip_test', `FY-15K 测 ${m}机${dir === 'rev' ? '反向' : '正向'}摩擦转换力 → ${val.toFixed(2)} kN`);
+      renderForceResult(m, dir, val);
+      syncMaintSteps();
+    },
+    onCalibrateFriction: () => {
+      const st = maintEngine.getState();
+      const m = forceMeter.getMachine();
+      const ft = activeMaintScenario.forceTest?.[m];
+      if (!ft) return;
+      if (m === 'D') st.forceCalibratedD = true;
+      forceMeasuredFwd[m] = ft.nominalKn;
+      forceMeasuredRev[m] = Number((ft.nominalKn - 0.10).toFixed(2));
+      forceSlipTimer = 0.6;
+      bench.setForceRigState({ inserted: Boolean(st.forceObstacleInserted), targetMachine: m, slipping: true });
+      maintEngine.record('calibrate_friction', `拆止动卡板标调 ${m}机摩擦压母，复测 ${ft.nominalKn.toFixed(2)}/${(ft.nominalKn - 0.10).toFixed(2)} kN（合格）`);
+      renderForceResult(m, 'fwd', ft.nominalKn);
+      syncMaintSteps();
+    },
+    onClearObstacle: () => {
+      const st = maintEngine.getState();
+      const m = forceMeter.getMachine();
+      st.forceObstacleInserted = false;
+      st.forceObstacleCleared = true;
+      forceSlipTimer = 0;
+      forceMeter.setObstacleInserted(false);
+      bench.setForceRigState({ inserted: false, targetMachine: m, slipping: false });
+      maintEngine.record('clear_force_obstacle', `撤除 ${m}机 15mm 障碍物与 FY-15K 传感器，恢复正常`);
+      forceMeter.setReading({
+        stageTag: '已撤除障碍物 · 复位',
+        value: '0.00 kN',
+        ratioPct: 0,
+        status: 'normal',
+        hint: '已安全撤除 15mm 障碍物并恢复正常，请继续完成第2级手摇把反弹或收尾确认。'
+      });
+      syncMaintSteps();
     }
   });
 
@@ -341,6 +513,7 @@ export function mountZdj9Trainer(container, options = {}) {
       maintUI.setToolActive('meter_287c');
       overlay.setActiveTool('meter_287c');
       overlay.hideProbe();
+      forceMeter.hide();
       meter.show();
       if (meter.getRange() === 'off') meter.setRange('v_ac');
       refreshMeterReading('CABLE_BOX_XB', true);
@@ -465,7 +638,9 @@ export function mountZdj9Trainer(container, options = {}) {
 
     // 5) 2mm/4mm test point
     if (pointId === 'GAUGE_24_POINT') {
-      const nextMode = !st.tested2mm ? '2mm' : '4mm';
+      meter.hide();
+      forceMeter.hide();
+      const nextMode = !st.tested2mm ? '2mm' : (!st.tested4mm ? '4mm' : '6mm');
       runGaugeTest(nextMode);
       return;
     }
@@ -475,13 +650,38 @@ export function mountZdj9Trainer(container, options = {}) {
       if (!crankInserted) handleCrankAction('insert');
       else if (!st.crankTested) handleCrankAction('spin');
       else handleCrankAction('remove');
+      return;
+    }
+
+    // 7) Second traction point D-machine inspection
+    if (pointId === 'D_MACHINE_CHECK') {
+      const dm = activeMaintScenario.dMachine;
+      st.checkedDMachine = true;
+      bench.setDMachineLidOpen(true);
+      flyToPreset('d_machine');
+      maintEngine.record('check_d_machine', `核查 D机二牵：开程 ${dm.strokeMm}mm · 缺口 ${dm.gapNormalMm}/${dm.gapReverseMm}mm · 反弹 ${dm.reboundDeg}°`);
+      overlay.markChecked('D_MACHINE_CHECK');
+      overlay.showActionCard({
+        kicker: 'D 机二牵核查 · 辅助长尖轨全程密贴',
+        title: dm.label,
+        status: 'normal',
+        value: `开程 ${dm.strokeMm} mm（${dm.strokeStd}） · 缺口 定${dm.gapNormalMm.toFixed(1)}/反${dm.gapReverseMm.toFixed(1)} mm（${dm.gapStd}）`,
+        hint: `动程 150mm｜摩擦力标准 7.6–8.2 kN｜反弹允许轻微（当前约 ${dm.reboundDeg}°）｜协同逻辑：C机先动主力锁闭，D机后随防止中部反弹。请继续做【6mm 试验(D机)】及用独立【拉力测试仪】校核摩擦力！`
+      });
+      syncMaintSteps();
+      return;
+    }
+
+    // 8) Standalone FY-15K force-gauge test point
+    if (pointId === 'FORCE_TEST_POINT') {
+      openForceMeterFor(activeMaintScenario.requireDMachineForce ? 'D' : forceMeter.getMachine());
     }
   };
 
   const runGaugeTest = (mode) => {
     const st = maintEngine.getState();
     if (!st.safetyConfirmed) {
-      const rl = maintEngine.triggerRedLine('NO_SAFETY_CONFIRM', '未执行安全确认即进行 2/4mm 扳动试验');
+      const rl = maintEngine.triggerRedLine('NO_SAFETY_CONFIRM', '未执行安全确认即进行 2/4/6mm 扳动试验');
       maintUI.showRedLine(`${rl.message}${rl.penalty > 0 ? `（扣 ${rl.penalty} 分）` : ''}`);
       syncMaintSteps();
       return;
@@ -497,13 +697,25 @@ export function mountZdj9Trainer(container, options = {}) {
       maintUI.showRedLine('遮断器已断电，无法电动扳动试验！请先恢复【⚡ 带电运行】。');
       return;
     }
-    const spec = mode === '2mm' ? activeMaintScenario.gauge24.mm2 : activeMaintScenario.gauge24.mm4;
+    const spec = mode === '2mm'
+      ? activeMaintScenario.gauge24.mm2
+      : mode === '6mm'
+        ? activeMaintScenario.dMachine.mm6
+        : activeMaintScenario.gauge24.mm4;
     if (mode === '2mm') {
       st.tested2mm = true;
       cyclePos = 1.0;
       bench.setCycleState(1.0, false, 1);
       bench.setSignalAspect('green');
       updateSignalPill('green');
+    } else if (mode === '6mm') {
+      st.tested6mmD = true;
+      cyclePos = 0.80;
+      bench.setCycleState(0.80, false, 1);
+      bench.setSignalAspect('alarm_flash');
+      updateSignalPill('alarm_flash');
+      bench.setDMachineLidOpen(true);
+      flyToPreset('d_machine');
     } else {
       st.tested4mm = true;
       cyclePos = 0.78;
@@ -515,9 +727,10 @@ export function mountZdj9Trainer(container, options = {}) {
     maintEngine.record('gauge_24_test', `${mode} 扳动试验：${spec.value}`);
     maintUI.setGaugeStatus(spec.value);
     overlay.markChecked('GAUGE_24_POINT');
+    if (mode === '6mm') overlay.markChecked('D_MACHINE_CHECK');
     overlay.showActionCard({
-      kicker: `2/4mm 锤 · ${mode} 试验`,
-      title: '尖轨密贴扳动试验',
+      kicker: mode === '6mm' ? 'D机刨切点 · 6mm 不锁闭试验' : `2/4mm 锤 · ${mode} 试验`,
+      title: mode === '6mm' ? '第二牵引点刨切处安全试验' : '尖轨密贴扳动试验',
       status: spec.status,
       value: spec.value,
       hint: spec.hint
@@ -591,6 +804,7 @@ export function mountZdj9Trainer(container, options = {}) {
       powerState = 'live';
       maintUI.setPowerState(true);
       meter.setPowerState(true);
+      forceMeter.setPowerState(true);
       if (st.crankTested) st.crankRemovedAndRestored = true;
       applySignalForCycle(cyclePos, false);
       maintUI.setCrankStatus('已拔出摇把、恢复遮断器带电状态');
@@ -772,6 +986,7 @@ export function mountZdj9Trainer(container, options = {}) {
       const isLive = powerState === 'live';
       maintUI.setPowerState(isLive);
       meter.setPowerState(isLive);
+      forceMeter.setPowerState(isLive);
       maintEngine.record('toggle_power', isLive ? '恢复遮断器带电运行' : '断开安全开关遮断器');
       if (isLive && crankInserted) {
         maintUI.showRedLine('提示：手摇把仍插在机内，请先拔出手摇把后再恢复带电！');
@@ -782,7 +997,15 @@ export function mountZdj9Trainer(container, options = {}) {
     onSelectTool: (tool) => {
       activeMaintTool = tool;
       overlay.setActiveTool(tool);
-      if (tool === 'meter_287c') meter.show(); else meter.hide();
+      if (tool === 'meter_287c') {
+        forceMeter.hide();
+        meter.show();
+      } else if (tool === 'force_gauge') {
+        openForceMeterFor(activeMaintScenario.requireDMachineForce ? 'D' : forceMeter.getMachine());
+      } else {
+        meter.hide();
+        forceMeter.hide();
+      }
       maintEngine.record('select_tool', `切换检修工具：${tool}`);
     },
     onRunGaugeTest: (m) => runGaugeTest(m),
@@ -854,6 +1077,10 @@ export function mountZdj9Trainer(container, options = {}) {
     meter.setPowerState(true);
     meter.setRange('off');
     meter.hide();
+    forceMeter.hide();
+    forceMeter.setPowerState(true);
+    forceMeter.setObstacleInserted(false);
+    bench.setForceRigState({ inserted: false, targetMachine: 'D', slipping: false });
     overlay.setCustomModeHotspots(false);
     overlay.setActiveTool('inspect');
     overlay.setScenario(activeScenario);
@@ -901,6 +1128,10 @@ export function mountZdj9Trainer(container, options = {}) {
     bench.setGaugeBlock('none');
     bench.setCableBoxOpen(false);
     bench.setSafetyBeaconActive(false);
+    bench.setForceRigState({ inserted: false, targetMachine: 'D', slipping: false });
+    forceSlipTimer = 0;
+    forceMeasuredFwd = { C: null, D: null };
+    forceMeasuredRev = { C: null, D: null };
     bench.setCycleState(0, false, 1);
 
     maintEngine.reset(activeMaintScenario);
@@ -909,19 +1140,23 @@ export function mountZdj9Trainer(container, options = {}) {
     maintUI.setPowerState(true);
     maintUI.setToolActive('feeler');
     maintUI.setCableLidActive(false);
-    maintUI.setGaugeStatus('未插入试验垫块（2mm 须锁闭有表示，4mm 须不锁闭无表示）');
+    maintUI.setGaugeStatus('未插入试验垫块（C机 2mm锁闭/4mm不锁闭 · D机 6mm不锁闭）');
     maintUI.setCrankStatus('手摇前必须先断开遮断器（🔒 遮断断电）');
     activeMaintTool = 'feeler';
     meter.setPowerState(true);
     meter.setRange('off');
     meter.hide();
+    forceMeter.hide();
+    forceMeter.setPowerState(true);
+    forceMeter.setObstacleInserted(false);
+    forceMeter.resetReadout(activeMaintScenario.requireDMachineForce ? 'D' : 'C');
     overlay.setCustomModeHotspots(true);
     overlay.setActiveTool('feeler');
     overlay.hideProbe();
     syncMaintSteps();
     applySignalForCycle(0, false);
     flyToPreset('overview');
-    tutor.reset(`已进入【日常检修模式】：${activeMaintScenario.title}。请按底部 6 大工序依次使用塞尺、小手锤、2/4mm 锤、手摇把与 287C 万用表完成巡检！`);
+    tutor.reset(`已进入【日常检修模式】：${activeMaintScenario.title}。请按底部 6 大工序与 7 级优先级依次使用塞尺、小手锤、2/4/6mm 锤、手摇把、287C 万用表与独立【拉力测试仪】完成巡检！`);
   }
 
   function switchAppMode(nextMode) {
@@ -1020,6 +1255,18 @@ export function mountZdj9Trainer(container, options = {}) {
       bench.setCycleState(cyclePos, p < 0.75, 1);
       updatePosPill(cyclePos, p < 0.75);
       if (p >= 1.0) crankSpinAnim.active = false;
+    }
+
+    if (forceSlipTimer > 0) {
+      forceSlipTimer = Math.max(0, forceSlipTimer - dt);
+      if (forceSlipTimer === 0) {
+        const st = maintEngine.getState();
+        bench.setForceRigState({
+          inserted: Boolean(st?.forceObstacleInserted),
+          targetMachine: forceMeter.getMachine(),
+          slipping: false
+        });
+      }
     }
 
     if (camAnimating) {

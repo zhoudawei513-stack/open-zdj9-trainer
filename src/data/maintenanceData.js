@@ -92,7 +92,8 @@ export const MAINTENANCE_RED_LINES = [
   { code: 'CRANK_WITHOUT_CUTOFF', penalty: 20, message: '未断开安全开关遮断器即强行插入手摇把（严重违章！）' },
   { code: 'WRONG_METER_RANGE', penalty: 15, message: '带电状态下将 287C 万用表置于电阻/通断/二极管档测量' },
   { code: 'WRONG_TOOL_SAFETY', penalty: 15, message: '严禁使用金属塞尺或小手锤触碰电缆盒带电端子' },
-  { code: 'PRIORITY_OUT_OF_ORDER', penalty: 10, message: '违反道岔调整优先级铁律：未完成第0级开程、第0.5级密贴长度及第1级 2/4mm 安全试验前，严禁提前核查或调整第4级表示缺口！' }
+  { code: 'PRIORITY_OUT_OF_ORDER', penalty: 10, message: '违反道岔调整优先级铁律：未完成第0级开程、第0.5级密贴长度及第1级 2/4mm 安全试验前，严禁提前核查或调整第4级表示缺口！' },
+  { code: 'FORCE_TEST_WITHOUT_CUTOFF', penalty: 15, message: '未断开安全开关遮断器即向尖轨间夹入 15mm 障碍物或安装拉力测试仪传感器！' }
 ];
 
 export const MAINTENANCE_SCENARIOS = [
@@ -100,7 +101,27 @@ export const MAINTENANCE_SCENARIOS = [
     id: 'MAINT-STD-01',
     title: '标准双周检日常演练（P60-9 内锁闭 · 状态良好）',
     difficulty: 'L1',
+    requireDMachineForce: false,
     description: '模拟双周检六步标准流程：联控设红闪灯 → HZ-12 电缆盒核查 → 工电结合部与螺栓敲检 → 第0/0.5级开程密贴 → 第1级 2/4mm 试验 → 第2级手摇反弹与第4级表示缺口复核。',
+    dMachine: {
+      label: 'D 机（第二牵引点）',
+      strokeMm: 70,
+      strokeStd: '70±3 mm',
+      gapNormalMm: 4.0,
+      gapReverseMm: 4.0,
+      gapStd: '4±0.5 mm',
+      reboundDeg: 16,
+      mm6: {
+        status: 'normal',
+        locks: false,
+        value: 'D机刨切点 6 mm 不锁闭试验：合格（未锁闭 · 断表示黄灯频闪）',
+        hint: '第二牵引点刨切处夹入 6 mm 试验锤可靠不锁闭，确保长尖轨密贴可靠。'
+      }
+    },
+    forceTest: {
+      C: { minKn: 5.0, maxKn: 5.6, nominalKn: 5.30, fwdKn: 5.32, revKn: 5.18, firstKn: 5.54, resistKn: 2.8, needsCalibrate: false },
+      D: { minKn: 7.6, maxKn: 8.2, nominalKn: 7.90, fwdKn: 7.88, revKn: 7.74, firstKn: 8.16, resistKn: 3.1, needsCalibrate: false }
+    },
     frameCheck: {
       railType: 'P60-9',
       tipWidthMm: 1440,
@@ -185,7 +206,27 @@ export const MAINTENANCE_SCENARIOS = [
     id: 'MAINT-HAZ-02',
     title: '带隐患巡检（吊铁螺栓松动 + 密贴偏紧反弹大）',
     difficulty: 'L2',
+    requireDMachineForce: false,
     description: '模拟日常巡检隐蔽病害识别：小手锤听声发现钢枕吊铁螺栓松动（须复紧闭环），手摇把终点回弹偏大提示密贴过紧需微调密贴调整杆；同时严守“先0–1级后4级”优先级规则。',
+    dMachine: {
+      label: 'D 机（第二牵引点）',
+      strokeMm: 70,
+      strokeStd: '70±3 mm',
+      gapNormalMm: 4.0,
+      gapReverseMm: 4.0,
+      gapStd: '4±0.5 mm',
+      reboundDeg: 18,
+      mm6: {
+        status: 'normal',
+        locks: false,
+        value: 'D机刨切点 6 mm 不锁闭试验：合格（未锁闭 · 断表示黄灯频闪）',
+        hint: '第二牵引点刨切处夹入 6 mm 试验锤可靠不锁闭。'
+      }
+    },
+    forceTest: {
+      C: { minKn: 5.0, maxKn: 5.6, nominalKn: 5.30, fwdKn: 5.48, revKn: 5.34, firstKn: 5.68, resistKn: 3.1, needsCalibrate: false },
+      D: { minKn: 7.6, maxKn: 8.2, nominalKn: 7.90, fwdKn: 7.94, revKn: 7.80, firstKn: 8.22, resistKn: 3.2, needsCalibrate: false }
+    },
     frameCheck: {
       railType: 'P60-9',
       tipWidthMm: 1440,
@@ -270,7 +311,27 @@ export const MAINTENANCE_SCENARIOS = [
     id: 'MAINT-PRIO-03',
     title: '综合整治优先级调校（反位缺口偏大 3.4mm · 严禁先调缺口）',
     difficulty: 'L3',
+    requireDMachineForce: false,
     description: '模拟工电联合整治复查调校：反位表示缺口偏移至 3.4 mm。必须先按优先级完成框架/开程(160mm) → 密贴长度(≤0.2/1mm) → 2/4mm安全试验 → 断电手摇反弹，最后执行缺口四步调整及“3来回→2/4mm→2来回”复核闭环！',
+    dMachine: {
+      label: 'D 机（第二牵引点）',
+      strokeMm: 70,
+      strokeStd: '70±3 mm',
+      gapNormalMm: 4.0,
+      gapReverseMm: 4.0,
+      gapStd: '4±0.5 mm',
+      reboundDeg: 14,
+      mm6: {
+        status: 'normal',
+        locks: false,
+        value: 'D机刨切点 6 mm 不锁闭试验：合格（未锁闭 · 断表示黄灯频闪）',
+        hint: '第二牵引点刨切处夹入 6 mm 试验锤可靠不锁闭。'
+      }
+    },
+    forceTest: {
+      C: { minKn: 5.0, maxKn: 5.6, nominalKn: 5.30, fwdKn: 5.26, revKn: 5.14, firstKn: 5.46, resistKn: 2.7, needsCalibrate: false },
+      D: { minKn: 7.6, maxKn: 8.2, nominalKn: 7.90, fwdKn: 7.86, revKn: 7.72, firstKn: 8.10, resistKn: 3.0, needsCalibrate: false }
+    },
     frameCheck: {
       railType: 'P60-9',
       tipWidthMm: 1440,
@@ -349,6 +410,121 @@ export const MAINTENANCE_SCENARIOS = [
       feel: 'normal',
       value: '手摇顺畅 · 终点回弹约 10°（无异常反弹 · 摩擦转换力 5.2 kN）',
       hint: '0–2 级机械与安全基础已全部通过，现在可以安全执行第4级表示缺口四步调整！'
+    }
+  },
+  {
+    id: 'MAINT-D-FORCE-04',
+    title: '双机协同与摩擦力标调（D机摩擦力偏大 8.74kN + 6mm刨切点）',
+    difficulty: 'L3',
+    requireDMachineForce: true,
+    description: '模拟双机牵引（C+D）道岔综合整治：使用独立【拉力测试仪】按“先断电夹15mm障碍物→复电正反空转测力”规程排查，识别 D 机摩擦转换力超标（8.74 kN > 8.2 kN）并在线标调压母至额定窗口，同步核验 D 机 70mm 开程、4mm 缺口与刨切点 6mm 不锁闭试验。',
+    frameCheck: {
+      railType: 'P60-9',
+      tipWidthMm: 1440,
+      midWidthMm: 1511,
+      topIronGapMm: 0.8,
+      slidePlateNote: '双机牵引全段滑床板无吊空，第二牵引点动作滞后轻微偏重',
+      threeGapsOk: true
+    },
+    strokeMm: 160,
+    strokeStd: '160±3 mm (C机)',
+    frictionKn: 5.3,
+    frictionStd: '5.0–5.6 kN (C机) / 7.6–8.2 kN (D机)',
+    dMachine: {
+      label: 'D 机（第二牵引点）',
+      strokeMm: 70,
+      strokeStd: '70±3 mm',
+      gapNormalMm: 4.0,
+      gapReverseMm: 4.0,
+      gapStd: '4±0.5 mm',
+      reboundDeg: 28,
+      mm6: {
+        status: 'normal',
+        locks: false,
+        value: 'D机刨切点 6 mm 不锁闭试验：合格（摩擦标调后 6mm 可靠不锁闭 · 黄灯频闪）',
+        hint: '若 D 机摩擦力过大（>8.2 kN）极易导致 6 mm 误锁闭；标调回 7.6–8.2 kN 后复核 6 mm 试验可靠断表示。'
+      }
+    },
+    forceTest: {
+      C: { minKn: 5.0, maxKn: 5.6, nominalKn: 5.30, fwdKn: 5.28, revKn: 5.16, firstKn: 5.48, resistKn: 2.9, needsCalibrate: false },
+      D: {
+        minKn: 7.6,
+        maxKn: 8.2,
+        nominalKn: 7.92,
+        fwdKn: 8.74,
+        revKn: 8.62,
+        firstKn: 9.08,
+        resistKn: 3.6,
+        needsCalibrate: true,
+        issueHint: '⚠ D 机摩擦转换力 8.74 kN 超出上限（7.6–8.2 kN）！摩擦力过大易引发 6mm 误锁闭、加剧机内反弹与推板套/滚珠损伤，请点击下方标调摩擦压母！'
+      }
+    },
+    cableBox: {
+      label: 'HZ-12 电缆终端盒',
+      condition: '盒内干燥清洁，双排导轨端子紧固无锈蚀，绿板整流电阻与二极管状态正常',
+      readings: {
+        v_ac: { status: 'normal', value: '52.6 V AC', hint: '带载正常交流表示电压（标准 42–60 V AC）' },
+        v_dc: { status: 'normal', value: '22.9 V DC', hint: '半波整流直流分量正常（标准 18–26 V DC）' },
+        ohm: { status: 'normal', value: '1.2 kΩ', hint: '断电测表示回路阻抗正常' },
+        cont: { status: 'normal', value: '不蜂鸣（1.2 kΩ）', hint: '正常串联限流元件' },
+        diode: { status: 'normal', value: '0.58 V', hint: '整流二极管正向压降正常' }
+      }
+    },
+    bolts: {
+      BOLT_MOUNT_FOOT: {
+        label: '转辙机四角安装螺栓',
+        loose: false,
+        soundType: 'tight',
+        value: '敲击声清脆 · 四角地脚螺栓紧固无松动',
+        hint: '防松双螺母与开口销齐全，顶铁间隙 0.8mm（<1.5mm）'
+      },
+      BOLT_HANGING_IRON: {
+        label: '钢枕吊铁螺栓',
+        loose: false,
+        soundType: 'tight',
+        value: '敲击声清脆 · 吊铁螺栓紧固可靠',
+        hint: '三道缝符合标准，尖轨无爬行窜动'
+      }
+    },
+    railFit: {
+      label: '开程与密贴长度 [第0/0.5级]',
+      strokeMm: 160,
+      tipGapMm: 0.14,
+      midGapMm: 0.6,
+      clearanceMm: 0.14,
+      lengthMm: 255,
+      status: 'normal',
+      value: 'C机第0级开程 160 mm · 第0.5级密贴：尖端 0.14 mm（≤0.2）、中段 0.6 mm（≤1.0）',
+      hint: '请继续核查【D机二牵[70mm/6mm/4mm]】并用独立【拉力测试仪】检查 D 机摩擦转换力！'
+    },
+    gap: {
+      label: '表示缺口 [第4级]',
+      normalMm: 2.0,
+      reverseMm: 2.0,
+      needsAdjust: false,
+      status: 'normal',
+      value: 'C机定位 2.0 mm / 反位 2.0 mm · D机定反位 4.0 mm（均达标）',
+      hint: '0–2 级达标后复核双机表示缺口均在标准范围内。'
+    },
+    gauge24: {
+      mm2: {
+        status: 'normal',
+        locks: true,
+        value: '2 mm 锁闭试验：合格（C机内锁块锁闭到位 · 启动片落下 · 绿灯有表示）',
+        hint: '一牵 2 mm 锁闭合格。'
+      },
+      mm4: {
+        status: 'normal',
+        locks: false,
+        value: '4 mm 不锁闭试验：合格（C机内锁块未锁闭 · 启动片仍在动作板上 · 黄灯频闪）',
+        hint: '一牵 4 mm 不锁闭合格，请继续完成 D 机刨切点 6 mm 试验与独立测力仪标调！'
+      }
+    },
+    crank: {
+      reboundDeg: 12,
+      feel: 'normal',
+      value: '手摇顺畅 · C机终点无异常反弹（回弹约 12°）',
+      hint: 'D 机摩擦标调完成后双机协调性恢复正常。'
     }
   }
 ];

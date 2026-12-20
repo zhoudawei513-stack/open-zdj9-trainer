@@ -396,6 +396,128 @@ await page.waitForTimeout(300);
 const prioScore = Number(await page.textContent('.trn-eval-score').then((t) => t.split('/')[0]));
 await page.click('#trn-eval-close');
 
+// G) Test MAINT-D-FORCE-04: D-machine 2nd traction + STANDALONE FY-15K Force Meter
+await page.selectOption('#mnt-scenario-select', 'MAINT-D-FORCE-04');
+await page.waitForTimeout(600);
+await page.click('#mnt-btn-safety');
+
+// G1) Verify standalone instrument separation (Force Meter visible, 287C hidden)
+await page.click('[data-mnt-tool="force_gauge"]');
+await page.waitForTimeout(450);
+const fmVisible = await page.isVisible('.trn-force-meter');
+const m287Visible = await page.isVisible('.trn-meter-287c');
+if (!fmVisible || m287Visible) {
+  throw new Error(`Expected standalone FY-15K visible (${fmVisible}) and 287C hidden (${m287Visible})`);
+}
+
+// G2) Verify cutout enforcement: inserting 15mm obstacle while LIVE triggers ERR! & red line
+await page.click('[data-fm-machine="D"]');
+await page.click('#fm-btn-insert');
+await page.waitForTimeout(250);
+const fmErrVal = await page.textContent('#fm-val');
+const fmRedline = await page.textContent('#mnt-redline-banner');
+if (!fmErrVal.includes('ERR') || !fmRedline.includes('15mm')) {
+  throw new Error(`Expected ERR! and 15mm cutout warning, got val=${fmErrVal}, banner=${fmRedline}`);
+}
+
+// G3) Reload MAINT-D-FORCE-04 cleanly for zero-penalty full run
+await page.evaluate(() => window.__OPEN_ZDJ9_TRAINER__.loadMaintenanceScenario('MAINT-D-FORCE-04'));
+await page.waitForTimeout(600);
+await page.click('#mnt-btn-safety');
+
+// Step 2: HZ-12 Cable box 287C check (52.6 V AC)
+await page.click('[data-mnt-tool="meter_287c"]');
+await page.click('.m287-range-btn[data-range="v_ac"]');
+await page.click('.trn-tp-pin[data-point-id="CABLE_BOX_XB"]');
+await page.waitForTimeout(250);
+const dCbVac = await page.textContent('#m287-val');
+if (!dCbVac.includes('52.6')) {
+  throw new Error(`Expected MAINT-D-FORCE-04 cable box 52.6 V AC, got: ${dCbVac}`);
+}
+
+// Step 3: Bolts
+await page.click('[data-mnt-cam="bolts"]');
+await page.waitForTimeout(650);
+await page.click('[data-mnt-tool="hammer"]');
+await page.click('.trn-tp-pin[data-point-id="BOLT_MOUNT_FOOT"]');
+await page.click('.trn-tp-pin[data-point-id="BOLT_HANGING_IRON"]');
+
+// Step 4: Level 0/0.5 C-machine + D-machine check
+await page.click('[data-mnt-cam="overview"]');
+await page.waitForTimeout(650);
+await page.click('[data-mnt-tool="feeler"]');
+await page.click('.trn-tp-pin[data-point-id="RAIL_FIT_CHECK"]');
+await page.click('[data-mnt-cam="d_machine"]');
+await page.waitForTimeout(700);
+await page.click('.trn-tp-pin[data-point-id="D_MACHINE_CHECK"]');
+await page.waitForTimeout(200);
+const dmCardTxt = await page.textContent('.trn-probe-card');
+if (!dmCardTxt.includes('70 mm') || !dmCardTxt.includes('4.0')) {
+  throw new Error(`Expected D-machine 70mm / 4.0mm readout, got: ${dmCardTxt}`);
+}
+
+// Step 5a: Level 1 2mm, 4mm (C) & 6mm (D)
+await page.click('[data-mnt-tool="gauge_24"]');
+await page.click('#mnt-btn-test-2mm');
+await page.click('#mnt-btn-test-4mm');
+await page.click('#mnt-btn-test-6mm');
+await page.waitForTimeout(250);
+const gauge6Txt = await page.textContent('#mnt-gauge-status');
+if (!gauge6Txt.includes('6 mm')) {
+  throw new Error(`Expected D-machine 6mm non-lock test result, got: ${gauge6Txt}`);
+}
+await page.click('#mnt-btn-test-clear');
+
+// Step 5b: Level 1.5 Standalone FY-15K Force Meter on D-machine
+await page.click('[data-mnt-tool="force_gauge"]');
+await page.waitForTimeout(550);
+await page.click('[data-fm-machine="D"]');
+await page.click('#mnt-btn-power'); // Cut OFF power first!
+await page.click('#fm-btn-insert'); // Insert 15mm obstacle + load cell
+await page.waitForTimeout(250);
+await page.click('#mnt-btn-power'); // Restore power for slip test
+await page.click('#fm-btn-fwd');
+await page.waitForTimeout(250);
+await page.click('#fm-btn-rev');
+await page.waitForTimeout(450);
+const forceOverVal = await page.textContent('#fm-val');
+const calVisible = await page.isVisible('#fm-btn-calibrate');
+if (!forceOverVal.includes('8.62') || !calVisible) {
+  throw new Error(`Expected D-machine over-limit 8.62 kN & calibrate button visible, got val=${forceOverVal}, cal=${calVisible}`);
+}
+await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_d_machine_force.png') });
+
+// Calibrate D-machine friction nut -> 7.92 kN passing & clear 15mm obstacle
+await page.click('#fm-btn-calibrate');
+await page.waitForTimeout(250);
+const forceCalVal = await page.textContent('#fm-val');
+if (!forceCalVal.includes('7.92')) {
+  throw new Error(`Expected calibrated 7.92 kN readout, got: ${forceCalVal}`);
+}
+await page.click('#fm-btn-clear');
+
+// Step 6: Hand crank rebound & Level 4 gap check
+await page.click('[data-mnt-tool="crank"]');
+await page.click('#mnt-btn-power');
+await page.click('#mnt-btn-crank-in');
+await page.waitForTimeout(300);
+await page.click('#mnt-btn-crank-spin');
+await page.click('#mnt-btn-crank-out');
+await page.click('[data-mnt-cam="overview"]');
+await page.waitForTimeout(650);
+await page.click('[data-mnt-tool="feeler"]');
+await page.click('.trn-tp-pin[data-point-id="BP_GAP_CHECK"]');
+await page.waitForTimeout(250);
+
+const forcePct = await page.textContent('#mnt-pct');
+if (forcePct !== '100%') {
+  throw new Error(`Expected 100% completion on MAINT-D-FORCE-04, got: ${forcePct}`);
+}
+await page.click('#mnt-btn-submit');
+await page.waitForTimeout(300);
+const forceScore = Number(await page.textContent('.trn-eval-score').then((t) => t.split('/')[0]));
+await page.click('#trn-eval-close');
+
 // Switch back to Diagnosis Mode cleanly
 await page.click('#trn-switch-diagnosis');
 await page.waitForTimeout(400);
@@ -423,9 +545,12 @@ console.log(JSON.stringify({
   prioPct,
   prioScore,
   prioGuardVerified: true,
+  forcePct,
+  forceScore,
+  forceMeterStandalone: true,
   backMode
 }, null, 2));
 
-if (errors.length > 0 || evalScore < 85 || maintScore < 100 || prioScore < 100 || !hasCurvePng || backMode !== 'diagnosis') {
+if (errors.length > 0 || evalScore < 85 || maintScore < 100 || prioScore < 100 || forceScore < 100 || !hasCurvePng || backMode !== 'diagnosis') {
   process.exit(1);
 }

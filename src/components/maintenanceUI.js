@@ -25,24 +25,26 @@ export function createMaintenanceUI(leftSlot, bottomSlot, scenarios, callbacks =
     </div>
 
     <div class="trn-section">
-      <div class="trn-kicker">5 FIELD TOOLS</div>
-      <div class="mnt-tool-grid" role="group" aria-label="日常检修小工具">
+      <div class="trn-kicker">6 FIELD TOOLS & METERS</div>
+      <div class="mnt-tool-grid" role="group" aria-label="日常检修小工具与独立仪表">
         <button type="button" class="trn-tool-btn is-active" data-mnt-tool="feeler">📏 塞尺</button>
         <button type="button" class="trn-tool-btn" data-mnt-tool="hammer">🔨 小手锤</button>
-        <button type="button" class="trn-tool-btn" data-mnt-tool="gauge_24">⚖️ 2/4mm锤</button>
+        <button type="button" class="trn-tool-btn" data-mnt-tool="gauge_24">⚖️ 2/4/6mm锤</button>
         <button type="button" class="trn-tool-btn" data-mnt-tool="crank">🔄 手摇把</button>
-        <button type="button" class="trn-tool-btn mnt-tool-wide" data-mnt-tool="meter_287c">📟 287C 万用表</button>
+        <button type="button" class="trn-tool-btn" data-mnt-tool="meter_287c">📟 287C 万用表</button>
+        <button type="button" class="trn-tool-btn" data-mnt-tool="force_gauge">🏋️ 拉力测试仪</button>
       </div>
     </div>
 
     <div class="trn-section" id="mnt-gauge-box">
-      <div class="trn-kicker">2mm / 4mm TEST</div>
-      <div class="trn-grid-3">
-        <button type="button" class="trn-mini-btn" id="mnt-btn-test-2mm">2mm 试验</button>
-        <button type="button" class="trn-mini-btn" id="mnt-btn-test-4mm">4mm 试验</button>
+      <div class="trn-kicker">2mm / 4mm / 6mm TEST</div>
+      <div class="mnt-gauge-grid-4">
+        <button type="button" class="trn-mini-btn" id="mnt-btn-test-2mm">2mm 试验(C机)</button>
+        <button type="button" class="trn-mini-btn" id="mnt-btn-test-4mm">4mm 试验(C机)</button>
+        <button type="button" class="trn-mini-btn" id="mnt-btn-test-6mm">6mm 试验(D机)</button>
         <button type="button" class="trn-mini-btn" id="mnt-btn-test-clear">取出垫块</button>
       </div>
-      <div class="trn-desc" id="mnt-gauge-status">未插入试验垫块（2mm 须锁闭有表示，4mm 须不锁闭无表示）</div>
+      <div class="trn-desc" id="mnt-gauge-status">未插入试验垫块（C机 2mm锁闭/4mm不锁闭 · D机 6mm不锁闭）</div>
     </div>
 
     <div class="trn-section" id="mnt-crank-box">
@@ -62,10 +64,11 @@ export function createMaintenanceUI(leftSlot, bottomSlot, scenarios, callbacks =
         <button type="button" class="trn-mini-btn" id="mnt-btn-machine-lid">开/关机盖</button>
         <button type="button" class="trn-mini-btn" id="mnt-btn-labels">引线标注</button>
       </div>
-      <div class="trn-grid-5">
+      <div class="mnt-cam-grid-6">
         <button type="button" class="trn-mini-btn" data-mnt-cam="overview">总览</button>
         <button type="button" class="trn-mini-btn" data-mnt-cam="cable_box">电缆盒</button>
         <button type="button" class="trn-mini-btn" data-mnt-cam="linkage">四杆</button>
+        <button type="button" class="trn-mini-btn" data-mnt-cam="d_machine">D机</button>
         <button type="button" class="trn-mini-btn" data-mnt-cam="bolts">螺栓</button>
         <button type="button" class="trn-mini-btn" data-mnt-cam="crank">手摇孔</button>
       </div>
@@ -129,6 +132,7 @@ export function createMaintenanceUI(leftSlot, bottomSlot, scenarios, callbacks =
 
   left.querySelector('#mnt-btn-test-2mm').addEventListener('click', () => callbacks.onRunGaugeTest?.('2mm'));
   left.querySelector('#mnt-btn-test-4mm').addEventListener('click', () => callbacks.onRunGaugeTest?.('4mm'));
+  left.querySelector('#mnt-btn-test-6mm').addEventListener('click', () => callbacks.onRunGaugeTest?.('6mm'));
   left.querySelector('#mnt-btn-test-clear').addEventListener('click', () => callbacks.onRunGaugeTest?.('none'));
 
   left.querySelector('#mnt-btn-crank-in').addEventListener('click', () => callbacks.onCrankAction?.('insert'));

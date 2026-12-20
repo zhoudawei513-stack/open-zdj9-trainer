@@ -68,7 +68,12 @@ export function createTestPointOverlay(layerEl, callbacks = {}) {
   };
 
   const ensureTpNode = (tp) => {
-    if (tpBtnMap.has(tp.id)) return tpBtnMap.get(tp.id);
+    if (tpBtnMap.has(tp.id)) {
+      const existing = tpBtnMap.get(tp.id);
+      const lbl = existing.querySelector('.trn-tp-label');
+      if (lbl && lbl.textContent !== tp.label) lbl.textContent = tp.label;
+      return existing;
+    }
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'trn-tp-pin';

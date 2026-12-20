@@ -22,10 +22,17 @@ export function createMaintenanceEngine() {
       checkedHangingBolt: false,
       tightenedHangingBolt: false,
       checkedRailFit: false,
+      checkedDMachine: false,
       checkedGap: false,
       gapAdjusted: false,
       tested2mm: false,
       tested4mm: false,
+      tested6mmD: false,
+      forceObstacleInserted: false,
+      forceTestedC: false,
+      forceTestedD: false,
+      forceCalibratedD: false,
+      forceObstacleCleared: true,
       crankInserted: false,
       crankTested: false,
       crankRemovedAndRestored: false,
@@ -73,14 +80,19 @@ export function createMaintenanceEngine() {
   const getStepStatus = () => {
     const needsTighten = Boolean(scenario?.bolts?.BOLT_HANGING_IRON?.loose);
     const needsGapAdjust = Boolean(scenario?.gap?.needsAdjust);
+    const needDF = Boolean(scenario?.requireDMachineForce);
     const boltsDone = state.checkedMountBolt && state.checkedHangingBolt && (!needsTighten || state.tightenedHangingBolt);
+    const strokeDone = needDF ? (state.checkedRailFit && state.checkedDMachine) : state.checkedRailFit;
+    const gaugeDone = needDF
+      ? (state.tested2mm && state.tested4mm && state.tested6mmD && state.forceTestedD && state.forceCalibratedD && state.forceObstacleCleared)
+      : (state.tested2mm && state.tested4mm);
     const crankGapDone = state.crankTested && state.crankRemovedAndRestored && state.checkedGap && (!needsGapAdjust || state.gapAdjusted);
     return {
       safety: state.safetyConfirmed,
       cable_box: state.cableBoxOpened && state.cableBoxMeasured,
       bolts: boltsDone,
-      stroke_fit: state.checkedRailFit,
-      gauge_24: state.tested2mm && state.tested4mm,
+      stroke_fit: strokeDone,
+      gauge_24: gaugeDone,
       crank_gap: crankGapDone
     };
   };
@@ -88,13 +100,15 @@ export function createMaintenanceEngine() {
   const getPriorityStatus = () => {
     const needsTighten = Boolean(scenario?.bolts?.BOLT_HANGING_IRON?.loose);
     const needsGapAdjust = Boolean(scenario?.gap?.needsAdjust);
+    const needDF = Boolean(scenario?.requireDMachineForce);
     const boltsDone = state.checkedMountBolt && state.checkedHangingBolt && (!needsTighten || state.tightenedHangingBolt);
+    const strokeDone = needDF ? (state.checkedRailFit && state.checkedDMachine) : state.checkedRailFit;
     return {
       'L-1': state.safetyConfirmed && boltsDone,
-      L0: state.checkedRailFit,
+      L0: strokeDone,
       'L0.5': state.checkedRailFit,
-      L1: state.tested2mm && state.tested4mm,
-      'L1.5': state.tested2mm && state.tested4mm,
+      L1: needDF ? (state.tested2mm && state.tested4mm && state.tested6mmD) : (state.tested2mm && state.tested4mm),
+      'L1.5': needDF ? (state.forceTestedD && state.forceCalibratedD) : (state.forceTestedC || state.forceTestedD || (state.tested2mm && state.tested4mm)),
       L2: state.crankTested,
       L3: boltsDone && state.checkedRailFit,
       L4: state.checkedGap && (!needsGapAdjust || state.gapAdjusted)
@@ -111,6 +125,7 @@ export function createMaintenanceEngine() {
     const st = getStepStatus();
     const needsTighten = Boolean(scenario?.bolts?.BOLT_HANGING_IRON?.loose);
     const needsGapAdjust = Boolean(scenario?.gap?.needsAdjust);
+    const needDF = Boolean(scenario?.requireDMachineForce);
 
     const breakdown = {
       safety: { label: '联控与安全防护', max: 15, score: st.safety ? 15 : 0 },
@@ -133,12 +148,20 @@ export function createMaintenanceEngine() {
       stroke_fit: {
         label: '0/0.5级 开程与密贴',
         max: 15,
-        score: state.checkedRailFit ? 15 : 0
+        score: needDF
+          ? (state.checkedRailFit ? 8 : 0) + (state.checkedDMachine ? 7 : 0)
+          : (state.checkedRailFit ? 15 : 0)
       },
       gauge_24: {
-        label: '1级 2/4mm 试验',
+        label: needDF ? '1/1.5级 2/4/6mm与测力' : '1级 2/4mm 试验',
         max: 20,
-        score: (state.tested2mm ? 10 : 0) + (state.tested4mm ? 10 : 0)
+        score: needDF
+          ? (state.tested2mm ? 5 : 0) +
+            (state.tested4mm ? 5 : 0) +
+            (state.tested6mmD ? 4 : 0) +
+            (state.forceTestedD ? 3 : 0) +
+            (state.forceCalibratedD && state.forceObstacleCleared ? 3 : 0)
+          : (state.tested2mm ? 10 : 0) + (state.tested4mm ? 10 : 0)
       },
       crank_gap: {
         label: '2级反弹与4级缺口',
@@ -160,8 +183,8 @@ export function createMaintenanceEngine() {
     const notes = [];
     if (!st.cable_box) notes.push('未完整执行 HZ-12 电缆盒开盖与 287C 电压核查。');
     if (!st.bolts) notes.push('工电结合部/螺栓敲检未全覆盖或未完成松动隐患复紧。');
-    if (!st.stroke_fit) notes.push('未核查第0级开程(160±3mm)与第0.5级密贴长度(≤0.2/1.0mm)。');
-    if (!st.gauge_24) notes.push('第1级 2mm 锁闭与 4mm 不锁闭安全试验未全部完成。');
+    if (!st.stroke_fit) notes.push(needDF ? '未同时核查 C 机开程密贴及 D 机二牵(70mm/4mm缺口)。' : '未核查第0级开程(160±3mm)与第0.5级密贴长度(≤0.2/1.0mm)。');
+    if (!st.gauge_24) notes.push(needDF ? '未完整执行 C机 2/4mm、D机 6mm 试验及独立 FY-15K 拉力测试仪标调与障碍物撤除。' : '第1级 2mm 锁闭与 4mm 不锁闭安全试验未全部完成。');
     if (!st.crank_gap) notes.push('未完整执行断电手摇反弹检验、拔出恢复或第4级表示缺口复核/调整闭环。');
     if (totalPenalty > 0) notes.push(`触发红线扣分合计 -${totalPenalty} 分，须严守联控、停断电及调整优先级铁律。`);
     if (notes.length === 0) {

@@ -37,6 +37,11 @@ export const CAMERA_PRESETS = {
     pos: [0.16, 1.46, 0.62],
     target: [0.38, 0.92, -0.14]
   },
+  d_machine: {
+    label: 'D机二牵',
+    pos: [-0.46, 1.56, -1.68],
+    target: [-0.02, 0.92, -0.82]
+  },
   bolts: {
     label: '螺栓检查',
     pos: [-1.18, 1.38, 0.56],
@@ -48,6 +53,35 @@ export const CAMERA_PRESETS = {
     target: [-0.88, 1.01, -0.34]
   }
 };
+
+function createDLidTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#b9c4d1';
+  ctx.fillRect(0, 0, 512, 512);
+  ctx.strokeStyle = 'rgba(58, 70, 86, 0.48)';
+  ctx.lineWidth = 14;
+  ctx.strokeRect(24, 24, 464, 464);
+  ctx.strokeStyle = 'rgba(240, 246, 255, 0.55)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(36, 36, 440, 440);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '800 66px "Segoe UI", Arial, sans-serif';
+  ctx.fillStyle = '#1e293b';
+  ctx.fillText('ZDJ9-D', 256, 214);
+  ctx.font = '700 48px "Microsoft YaHei", "Segoe UI", sans-serif';
+  ctx.fillStyle = '#c2410c';
+  ctx.fillText('第二牵引点', 256, 304);
+  ctx.font = '700 28px Consolas, monospace';
+  ctx.fillStyle = '#334155';
+  ctx.fillText('70±3mm · 6mm · 4±0.5mm', 256, 382);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
 
 function createHz12LidTexture() {
   const c = document.createElement('canvas');
@@ -308,7 +342,7 @@ export function createBenchScene(scene) {
     });
   });
 
-  [-0.39, 0.11].forEach((bx) => {
+  [-0.39, 0.11, -1.14, -0.74].forEach((bx) => {
     const steelTiePlate = new THREE.Mesh(new THREE.BoxGeometry(0.145, 0.032, 1.76), steelSleeperMat);
     steelTiePlate.position.set(bx, 0.812, 0.02);
     steelTiePlate.castShadow = true;
@@ -316,21 +350,143 @@ export function createBenchScene(scene) {
     benchGroup.add(steelTiePlate);
   });
 
-  // Mount procedural ZDJ9 machine via adapter
+  // Mount procedural ZDJ9 C-machine (1st traction point) via adapter
   const modelAdapter = createZdj9ModelAdapter({ source: 'procedural' });
   const zdj9 = modelAdapter.getTwin();
   zdj9.root.position.set(-0.14, 0.945, 0.48);
   zdj9.root.rotation.y = Math.PI;
   benchGroup.add(zdj9.root);
 
-  // Passive current sensing demo box (neutral educational prop)
-  const sensorBox = new THREE.Mesh(
-    new THREE.BoxGeometry(0.22, 0.125, 0.17),
-    new THREE.MeshStandardMaterial({ color: 0x124e78, roughness: 0.3, metalness: 0.65 })
+  // Second traction point D-machine (ZDJ9-D, 150mm stroke / 70±3mm opening / 6mm / 4±0.5mm gap / 7.6-8.2 kN)
+  const dMachineGroup = new THREE.Group();
+  dMachineGroup.name = 'ZDJ9_D_Second_Traction';
+  dMachineGroup.position.set(-0.94, 0.92, 0.48);
+  benchGroup.add(dMachineGroup);
+
+  const dW = 0.44;
+  const dH = 0.21;
+  const dL = 0.56;
+  const dT = 0.020;
+  const dCastMat = new THREE.MeshStandardMaterial({ color: 0x303844, roughness: 0.50, metalness: 0.58 });
+  const dInnerMat = new THREE.MeshStandardMaterial({ color: 0x414a58, roughness: 0.55, metalness: 0.48 });
+  const dMotorMat = new THREE.MeshStandardMaterial({ color: 0xeef2f7, roughness: 0.28, metalness: 0.16 });
+  const dSteelMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.22, metalness: 0.86 });
+  const dSwitchMat = new THREE.MeshStandardMaterial({ color: 0xcf321e, roughness: 0.36, metalness: 0.14 });
+  const dClutchMat = new THREE.MeshStandardMaterial({ color: 0x26a65b, roughness: 0.32, metalness: 0.56 });
+
+  const dFloor = new THREE.Mesh(new THREE.BoxGeometry(dW - 0.02, 0.022, dL - 0.02), dInnerMat);
+  dFloor.position.y = -dH / 2 + 0.011;
+  dFloor.castShadow = true;
+  dFloor.receiveShadow = true;
+  dMachineGroup.add(dFloor);
+
+  const dFrontW = new THREE.Mesh(new THREE.BoxGeometry(dW, dH, dT), dCastMat);
+  dFrontW.position.set(0, 0, -dL / 2 + dT / 2);
+  dFrontW.castShadow = true;
+  dMachineGroup.add(dFrontW);
+
+  const dBackW = new THREE.Mesh(new THREE.BoxGeometry(dW, dH, dT), dCastMat);
+  dBackW.position.set(0, 0, dL / 2 - dT / 2);
+  dBackW.castShadow = true;
+  dMachineGroup.add(dBackW);
+
+  const dLeftW = new THREE.Mesh(new THREE.BoxGeometry(dT, dH, dL - dT * 2), dCastMat);
+  dLeftW.position.set(-dW / 2 + dT / 2, 0, 0);
+  dLeftW.castShadow = true;
+  dMachineGroup.add(dLeftW);
+
+  const dRightW = new THREE.Mesh(new THREE.BoxGeometry(dT, dH, dL - dT * 2), dCastMat);
+  dRightW.position.set(dW / 2 - dT / 2, 0, 0);
+  dRightW.castShadow = true;
+  dMachineGroup.add(dRightW);
+
+  // 4 mounting lugs + hex bolts
+  [
+    [-dW / 2 - 0.032, -dL / 2 + 0.09],
+    [-dW / 2 - 0.032, dL / 2 - 0.09],
+    [dW / 2 + 0.032, -dL / 2 + 0.09],
+    [dW / 2 + 0.032, dL / 2 - 0.09]
+  ].forEach(([lx, lz]) => {
+    const lug = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 0.034, 14), dCastMat);
+    lug.position.set(lx, -dH / 2 + 0.017, lz);
+    dMachineGroup.add(lug);
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.048, 6), dSteelMat);
+    b.position.set(lx, -dH / 2 + 0.032, lz);
+    dMachineGroup.add(b);
+  });
+
+  // Internal cream motor cylinder
+  const dMotor = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.24, 18), dMotorMat);
+  dMotor.rotation.x = Math.PI / 2;
+  dMotor.position.set(-0.115, 0.018, 0.02);
+  dMotor.castShadow = true;
+  dMachineGroup.add(dMotor);
+
+  // Internal rotating dry friction clutch drum (glows amber during force-gauge slip test)
+  const dClutchRef = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.072, 20), dClutchMat);
+  dClutchRef.rotation.x = Math.PI / 2;
+  dClutchRef.position.set(-0.08, -0.028, -0.145);
+  dMachineGroup.add(dClutchRef);
+  const dClutchHub = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.020, 0.082, 8), new THREE.MeshStandardMaterial({ color: 0xf5c662, roughness: 0.25, metalness: 0.85 }));
+  dClutchHub.rotation.x = Math.PI / 2;
+  dClutchHub.position.set(0, 0, 0);
+  dClutchRef.add(dClutchHub);
+
+  // Internal orange-red switchgroup blocks
+  [-0.08, 0.08].forEach((sz) => {
+    const sw = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.078, 0.092), dSwitchMat);
+    sw.position.set(0.085, 0.005, sz);
+    dMachineGroup.add(sw);
+    const swHood = new THREE.Mesh(
+      new THREE.BoxGeometry(0.112, 0.032, 0.088),
+      new THREE.MeshStandardMaterial({ color: 0xe2f1ff, transparent: true, opacity: 0.35, roughness: 0.08 })
+    );
+    swHood.position.set(0.085, 0.056, sz);
+    dMachineGroup.add(swHood);
+  });
+
+  // D-machine front throw/indication bosses & rear dust tubes
+  const dThrowBoss = new THREE.Mesh(new THREE.BoxGeometry(0.086, 0.086, 0.056), dCastMat);
+  dThrowBoss.position.set(-0.02, -0.035, -dL / 2 - 0.024);
+  dMachineGroup.add(dThrowBoss);
+  const dIndBoss = new THREE.Mesh(new THREE.BoxGeometry(0.080, 0.096, 0.056), dCastMat);
+  dIndBoss.position.set(0.095, -0.015, -dL / 2 - 0.024);
+  dMachineGroup.add(dIndBoss);
+  [-0.02, 0.095].forEach((rx) => {
+    const rt = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.16, 12), dCastMat);
+    rt.rotation.x = Math.PI / 2;
+    rt.position.set(rx, -0.03, dL / 2 + 0.08);
+    dMachineGroup.add(rt);
+  });
+
+  // D-machine throw rod & 4mm indication rod reaching toward 2nd traction point on switch blades
+  const dThrowRodRef = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.64, 14), dSteelMat);
+  dThrowRodRef.rotation.x = Math.PI / 2;
+  dThrowRodRef.position.set(-0.02, -0.035, -0.58);
+  dMachineGroup.add(dThrowRodRef);
+
+  const dIndRodRef = new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.010, 0.62, 12), new THREE.MeshStandardMaterial({ color: 0xf5c662, roughness: 0.26, metalness: 0.86 }));
+  dIndRodRef.rotation.x = Math.PI / 2;
+  dIndRodRef.position.set(0.095, -0.012, -0.57);
+  dMachineGroup.add(dIndRodRef);
+
+  // Second connecting bar across switch blades at D-machine (planing point / 2nd traction)
+  const dSecondConnBar = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.022, 0.56), dCastMat);
+  dSecondConnBar.position.set(-0.02, -0.038, -0.86);
+  dMachineGroup.add(dSecondConnBar);
+
+  // Hinged aluminum lid with neutral "ZDJ9-D 第二牵引点" embossed top (hinged on +X edge toward C-machine gap so -X/+Z camera sees full cavity)
+  const dLidPivot = new THREE.Group();
+  dLidPivot.position.set(dW / 2, dH / 2, 0);
+  dMachineGroup.add(dLidPivot);
+  const dLidTopMat = new THREE.MeshStandardMaterial({ map: createDLidTexture(), roughness: 0.36, metalness: 0.42 });
+  const dLidMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(dW + 0.014, 0.024, dL + 0.014),
+    [dSteelMat, dSteelMat, dLidTopMat, dSteelMat, dSteelMat, dSteelMat]
   );
-  sensorBox.position.set(-0.88, 0.865, 0.52);
-  sensorBox.castShadow = true;
-  benchGroup.add(sensorBox);
+  dLidMesh.position.set(-dW / 2, 0.012, 0);
+  dLidMesh.castShadow = true;
+  dLidPivot.add(dLidMesh);
 
   // Rail web spacer blocks (顶铁) between stock rail inner web and movable blade path
   [-0.78, -0.32, 0.58].forEach((tx) => {
@@ -349,7 +505,7 @@ export function createBenchScene(scene) {
   // Trackside work-zone safety red flashing beacon (active once safety confirmed)
   const beaconStand = new THREE.Group();
   beaconStand.name = 'Safety_Red_Beacon';
-  beaconStand.position.set(-1.12, 0.804, 0.68);
+  beaconStand.position.set(-1.30, 0.804, 0.78);
   const beaconBase = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.072, 0.028, 16), steelDarkMat);
   beaconBase.position.y = 0.014;
   beaconStand.add(beaconBase);
@@ -644,6 +800,61 @@ export function createBenchScene(scene) {
   gaugeBlockGroup.add(gaugeHandle);
   benchGroup.add(gaugeBlockGroup);
 
+  // 6mm D-machine planing-point test gauge block (crimson-purple)
+  const gauge6mmGroup = new THREE.Group();
+  gauge6mmGroup.position.set(-0.62, 0.96, -0.045);
+  gauge6mmGroup.visible = false;
+  const gauge6Head = new THREE.Mesh(
+    new THREE.BoxGeometry(0.082, 0.076, 0.048),
+    new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.3, metalness: 0.45 })
+  );
+  gauge6mmGroup.add(gauge6Head);
+  const gauge6Handle = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.0085, 0.22, 10), steelDarkMat);
+  gauge6Handle.position.y = 0.14;
+  gauge6mmGroup.add(gauge6Handle);
+  benchGroup.add(gauge6mmGroup);
+
+  // Standalone 15mm obstacle block & FY-15K hydraulic/S-type load-cell sensor rig
+  const forceRigGroup = new THREE.Group();
+  forceRigGroup.name = 'FY15K_Force_Rig';
+  forceRigGroup.position.set(-0.72, 0.955, -0.045);
+  forceRigGroup.visible = false;
+  const obsMat = new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0x7c2d12, emissiveIntensity: 0.25, roughness: 0.32, metalness: 0.22 });
+  const obsBlock15 = new THREE.Mesh(new THREE.BoxGeometry(0.092, 0.082, 0.056), obsMat);
+  forceRigGroup.add(obsBlock15);
+  const loadCellBody = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.028, 0.028, 0.11, 16),
+    new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.26, metalness: 0.72 })
+  );
+  loadCellBody.rotation.x = Math.PI / 2;
+  loadCellBody.position.set(0, 0.02, 0.082);
+  forceRigGroup.add(loadCellBody);
+  const loadCellPiston = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.072, 12), railSteelMat);
+  loadCellPiston.rotation.x = Math.PI / 2;
+  loadCellPiston.position.set(0, 0.02, 0.145);
+  forceRigGroup.add(loadCellPiston);
+  const loadCellCable = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.0055, 0.0055, 0.28, 8),
+    new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.8 })
+  );
+  loadCellCable.rotation.z = Math.PI / 2;
+  loadCellCable.position.set(-0.14, 0.03, 0.11);
+  forceRigGroup.add(loadCellCable);
+  const forceUnitProp = new THREE.Mesh(
+    new THREE.BoxGeometry(0.09, 0.048, 0.13),
+    new THREE.MeshStandardMaterial({ color: 0x0f1f33, roughness: 0.42, metalness: 0.5 })
+  );
+  forceUnitProp.position.set(-0.28, 0.01, 0.12);
+  forceRigGroup.add(forceUnitProp);
+  const forceUnitScreen = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.068, 0.046),
+    new THREE.MeshBasicMaterial({ color: 0x6ee7b7 })
+  );
+  forceUnitScreen.rotation.x = -Math.PI / 2;
+  forceUnitScreen.position.set(-0.28, 0.036, 0.11);
+  forceRigGroup.add(forceUnitScreen);
+  benchGroup.add(forceRigGroup);
+
   // Invisible anchor helpers for maintenance hotspots
   const anchorCableBox = new THREE.Object3D();
   anchorCableBox.position.set(0.76, 1.01, 0.46);
@@ -661,22 +872,13 @@ export function createBenchScene(scene) {
   anchorGauge24.position.set(0.42, 1.05, -0.045);
   benchGroup.add(anchorGauge24);
 
-  const sensorCable = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.008, 0.008, 0.36, 10),
-    new THREE.MeshStandardMaterial({ color: 0x22b8cf, roughness: 0.4 })
-  );
-  sensorCable.rotation.z = Math.PI / 2;
-  sensorCable.position.set(-0.62, 0.84, 0.56);
-  benchGroup.add(sensorCable);
+  const anchorDMachine = new THREE.Object3D();
+  anchorDMachine.position.set(-0.94, 1.12, 0.42);
+  benchGroup.add(anchorDMachine);
 
-  const sensorLedMat = new THREE.MeshStandardMaterial({
-    color: 0x48f5a2,
-    emissive: 0x22e58a,
-    emissiveIntensity: 1.8
-  });
-  const sensorLed = new THREE.Mesh(new THREE.SphereGeometry(0.018, 12, 10), sensorLedMat);
-  sensorLed.position.set(-0.88, 0.938, 0.52);
-  benchGroup.add(sensorLed);
+  const anchorForcePoint = new THREE.Object3D();
+  anchorForcePoint.position.set(-0.72, 1.06, -0.05);
+  benchGroup.add(anchorForcePoint);
 
   // Dwarf color-light signal head
   const sigMast = new THREE.Group();
@@ -721,9 +923,14 @@ export function createBenchScene(scene) {
   let signalAspect = 'green'; // 'green' | 'moving_yellow' | 'alarm_flash'
   let cableBoxTargetOpen = 0.0;
   let cableBoxCurOpen = 0.0;
+  let dLidTargetOpen = 1.0;
+  let dLidCurOpen = 1.0;
+  let forceSlipActive = false;
+  let forceTargetMachine = 'D';
   let boltHighlightTimer = 0.0;
   let safetyBeaconActive = false;
 
+  dLidPivot.rotation.z = -1.72;
   zdj9.syncMechanicalCycle(0.0, false, 1, 0);
 
   const setCycleState = (pos, moving = false, directionSign = 1) => {
@@ -742,11 +949,17 @@ export function createBenchScene(scene) {
 
   const isCableBoxOpen = () => cableBoxTargetOpen > 0.5;
 
+  const setDMachineLidOpen = (open) => {
+    dLidTargetOpen = open ? 1.0 : 0.0;
+  };
+
   const setSafetyBeaconActive = (active) => {
     safetyBeaconActive = Boolean(active);
   };
 
   const setGaugeBlock = (mode = 'none') => {
+    gaugeBlockGroup.visible = false;
+    gauge6mmGroup.visible = false;
     if (mode === '2mm') {
       gaugeBlockGroup.visible = true;
       gaugeHeadMat.color.setHex(0x22c55e);
@@ -755,9 +968,18 @@ export function createBenchScene(scene) {
       gaugeBlockGroup.visible = true;
       gaugeHeadMat.color.setHex(0xff4d4f);
       gaugeHead.scale.z = 1.8;
-    } else {
-      gaugeBlockGroup.visible = false;
+    } else if (mode === '6mm') {
+      gauge6mmGroup.visible = true;
     }
+  };
+
+  const setForceRigState = ({ inserted = false, targetMachine = 'D', slipping = false } = {}) => {
+    forceTargetMachine = targetMachine === 'C' ? 'C' : 'D';
+    forceSlipActive = Boolean(inserted && slipping);
+    forceRigGroup.visible = Boolean(inserted);
+    const fx = forceTargetMachine === 'C' ? 0.26 : -0.72;
+    forceRigGroup.position.set(fx, 0.955, -0.045);
+    anchorForcePoint.position.set(fx, 1.06, -0.05);
   };
 
   const pulseHangingBolts = () => {
@@ -776,13 +998,13 @@ export function createBenchScene(scene) {
       { id: 'RAIL_FIT_CHECK', label: '开程与密贴长度[0/0.5级]', toolHint: 'feeler', worldPos: readPos(anchorRailFit) },
       { id: 'BP_GAP_CHECK', label: '表示缺口[第4级]', toolHint: 'feeler', worldPos: gapAnchor },
       { id: 'GAUGE_24_POINT', label: '2/4mm 安全试验[第1级]', toolHint: 'gauge_24', worldPos: readPos(anchorGauge24) },
-      { id: 'HAND_CRANK_PORT', label: '手摇把插孔[第2级反弹]', toolHint: 'crank', worldPos: zdj9.getMaintenanceLocalAnchor('HAND_CRANK_PORT') }
+      { id: 'HAND_CRANK_PORT', label: '手摇把插孔[第2级反弹]', toolHint: 'crank', worldPos: zdj9.getMaintenanceLocalAnchor('HAND_CRANK_PORT') },
+      { id: 'D_MACHINE_CHECK', label: 'D机二牵[70mm/6mm/4mm]', toolHint: 'feeler', worldPos: readPos(anchorDMachine) },
+      { id: 'FORCE_TEST_POINT', label: '摩擦力测力点[1.5级]', toolHint: 'force_gauge', worldPos: readPos(anchorForcePoint) }
     ];
   };
 
   const update = (elapsed, dt) => {
-    sensorLedMat.emissiveIntensity = 1.2 + Math.sin(elapsed * 3.6) * 0.7;
-
     if (safetyBeaconActive) {
       const pulse = Math.sin(elapsed * Math.PI * 8.0) > 0 ? 3.2 : 0.45;
       redBeaconMat.emissiveIntensity = pulse;
@@ -792,6 +1014,20 @@ export function createBenchScene(scene) {
 
     cableBoxCurOpen += (cableBoxTargetOpen - cableBoxCurOpen) * Math.min(1, dt * 6.5);
     cableBoxLidPivot.rotation.x = -1.92 * cableBoxCurOpen;
+
+    dLidCurOpen += (dLidTargetOpen - dLidCurOpen) * Math.min(1, dt * 6.5);
+    dLidPivot.rotation.z = -1.72 * dLidCurOpen;
+
+    if (forceSlipActive) {
+      dClutchRef.rotation.z += dt * (forceTargetMachine === 'D' ? 14.0 : 4.0);
+      dClutchRef.material.emissive.setHex(0xf97316);
+      dClutchRef.material.emissiveIntensity = forceTargetMachine === 'D' ? 0.55 + Math.sin(elapsed * 22.0) * 0.35 : 0.12;
+      obsBlock15.material.emissiveIntensity = 0.5 + Math.sin(elapsed * 26.0) * 0.35;
+    } else {
+      dClutchRef.material.emissive.setHex(0x000000);
+      dClutchRef.material.emissiveIntensity = 0;
+      obsBlock15.material.emissiveIntensity = 0.25;
+    }
 
     if (boltHighlightTimer > 0) {
       boltHighlightTimer = Math.max(0, boltHighlightTimer - dt);
@@ -804,6 +1040,16 @@ export function createBenchScene(scene) {
 
     const rodPhase = zdj9.syncMechanicalCycle(currentCyclePos, isMoving, dirSign, dt);
     movableBlades.position.z = THREE.MathUtils.lerp(POS_NORMAL_Z, POS_REVERSE_Z, rodPhase);
+
+    // D-machine (2nd traction point) lags C-machine slightly and translates 70/160 ratio
+    const dLagPhase = THREE.MathUtils.clamp((rodPhase - 0.06) / 0.94, 0, 1);
+    const dStrokeShift = THREE.MathUtils.lerp(0.024, -0.024, dLagPhase);
+    dThrowRodRef.position.z = -0.58 + dStrokeShift;
+    dIndRodRef.position.z = -0.57 + dStrokeShift;
+    dSecondConnBar.position.z = -0.86 + dStrokeShift;
+    if (isMoving) {
+      dClutchRef.rotation.z += dt * 11.0 * dirSign;
+    }
 
     if (zdj9.isTrailFaultMode() || signalAspect === 'alarm_flash') {
       sigGreenMat.emissiveIntensity = 0.08;
@@ -830,8 +1076,10 @@ export function createBenchScene(scene) {
     getSignalAspect: () => signalAspect,
     setCableBoxOpen,
     isCableBoxOpen,
+    setDMachineLidOpen,
     setSafetyBeaconActive,
     setGaugeBlock,
+    setForceRigState,
     pulseHangingBolts,
     getMaintenanceAnchors,
     update
