@@ -1,0 +1,142 @@
+/* Dedicated A4 light-background print stylesheet for evaluation sheets */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  html, body {
+    width: auto !important;
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #111827 !important;
+    font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif !important;
+  }
+
+  .trn-app,
+  .trn-eval-dialog {
+    display: none !important;
+  }
+
+  .prt-root {
+    display: block !important;
+    color: #111827 !important;
+    background: #ffffff !important;
+  }
+
+  .prt-sheet {
+    width: 100%;
+    max-width: 186mm;
+    margin: 0 auto;
+    font-size: 11pt;
+    line-height: 1.45;
+  }
+
+  .prt-org {
+    text-align: center;
+    font-size: 9.5pt;
+    color: #4b5563;
+    letter-spacing: 0.04em;
+  }
+
+  .prt-title {
+    text-align: center;
+    font-size: 17pt;
+    margin: 4px 0 12px;
+    padding-bottom: 6px;
+    border-bottom: 2px solid #111827;
+  }
+
+  .prt-meta {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 10px;
+    font-size: 10pt;
+  }
+
+  .prt-meta td {
+    border: 1px solid #9ca3af;
+    padding: 5px 8px;
+  }
+
+  .prt-score-hero {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 14px;
+    margin: 8px 0 12px;
+    background: #f3f4f6;
+    border: 1px solid #6b7280;
+    font-size: 11pt;
+  }
+
+  .prt-big-score {
+    font-size: 20pt;
+    font-weight: 800;
+    color: #111827;
+  }
+
+  .prt-h2 {
+    font-size: 11.5pt;
+    margin: 12px 0 6px;
+    border-left: 3px solid #111827;
+    padding-left: 6px;
+  }
+
+  .prt-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 9.5pt;
+  }
+
+  .prt-table th,
+  .prt-table td {
+    border: 1px solid #9ca3af;
+    padding: 4px 7px;
+    text-align: left;
+  }
+
+  .prt-table th {
+    background: #e5e7eb;
+    font-weight: 700;
+  }
+
+  .prt-redline-row td {
+    background: #fee2e2;
+    color: #991b1b;
+  }
+
+  .prt-curve-box {
+    border: 1px solid #9ca3af;
+    padding: 6px;
+    text-align: center;
+    background: #070e19;
+  }
+
+  .prt-curve-img {
+    width: 100%;
+    height: auto;
+    max-height: 62mm;
+    display: block;
+  }
+
+  .prt-comment {
+    margin: 0;
+    padding: 6px 8px;
+    border: 1px solid #d1d5db;
+    font-size: 10pt;
+  }
+
+  .prt-trace-table {
+    font-size: 8.5pt;
+  }
+
+  .prt-signs {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 18px;
+    font-size: 10.5pt;
+    page-break-inside: avoid;
+  }
+}

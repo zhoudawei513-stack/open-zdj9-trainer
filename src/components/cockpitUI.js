@@ -1,0 +1,205 @@
+import { ZDJ9_PARTS } from '../data/zdj9PartsData.js';
+
+/**
+ * Left control cockpit for scenario selection, teach/exam mode toggle,
+ * safety confirmation, virtual tools, structural controls, part info card,
+ * and diagnosis/remediation submission.
+ */
+export function createCockpitUI(container, scenarios, callbacks = {}) {
+  const wrap = document.createElement('div');
+  wrap.className = 'trn-cockpit';
+  wrap.innerHTML = `
+    <div class="trn-section">
+      <div class="trn-kicker">SCENARIO SELECT</div>
+      <select id="trn-scenario-select" class="trn-select" aria-label="选择实训剧本"></select>
+      <p id="trn-scenario-desc" class="trn-desc"></p>
+      <div class="trn-mode-switch" role="group" aria-label="实训模式">
+        <button type="button" class="trn-seg-btn is-active" data-mode="teach">带徒教学</button>
+        <button type="button" class="trn-seg-btn" data-mode="exam">技能考核</button>
+      </div>
+    </div>
+
+    <div class="trn-section">
+      <div class="trn-kicker">SAFETY & ACTIONS</div>
+      <button type="button" id="trn-btn-safety" class="trn-btn trn-btn-safety">☐ 安全确认（停电/防护就绪）</button>
+      <div id="trn-redline-banner" class="trn-redline-banner" hidden></div>
+
+      <div class="trn-tool-row" role="group" aria-label="虚拟工具">
+        <button type="button" class="trn-tool-btn is-active" data-tool="inspect">目视排查</button>
+        <button type="button" class="trn-tool-btn" data-tool="feeler_gauge">虚拟塞尺</button>
+        <button type="button" class="trn-tool-btn" data-tool="electrical_probe">电气测笔</button>
+      </div>
+    </div>
+
+    <div class="trn-section">
+      <div class="trn-kicker">3D STRUCTURE & PLAYBACK</div>
+      <div class="trn-grid-4">
+        <button type="button" class="trn-mini-btn" data-struct="closed">合盖</button>
+        <button type="button" class="trn-mini-btn is-active" data-struct="openLid">开盖</button>
+        <button type="button" class="trn-mini-btn" data-struct="exploded">爆炸</button>
+        <button type="button" class="trn-mini-btn" id="trn-btn-play">▶ 操岔</button>
+      </div>
+      <div class="trn-grid-3">
+        <button type="button" class="trn-mini-btn" id="trn-btn-xray">X光透视</button>
+        <button type="button" class="trn-mini-btn" id="trn-btn-bare">内锁闭裸层</button>
+        <button type="button" class="trn-mini-btn" id="trn-btn-labels">引线标注</button>
+      </div>
+      <div class="trn-grid-4">
+        <button type="button" class="trn-mini-btn" data-cam="overview">总览</button>
+        <button type="button" class="trn-mini-btn" data-cam="top_inside">俯视</button>
+        <button type="button" class="trn-mini-btn" data-cam="gap_closeup">缺口</button>
+        <button type="button" class="trn-mini-btn" data-cam="exploded">全景</button>
+      </div>
+    </div>
+
+    <div class="trn-section">
+      <div class="trn-kicker">SELECTED COMPONENT</div>
+      <div id="trn-part-card" class="trn-part-card">
+        <div class="trn-part-head">
+          <span class="trn-part-badge" id="trn-part-num">10</span>
+          <span class="trn-part-title" id="trn-part-name">点击 3D 部件查看结构与检修标准</span>
+        </div>
+        <p class="trn-part-text" id="trn-part-std"></p>
+      </div>
+    </div>
+
+    <div class="trn-section">
+      <div class="trn-kicker">DIAGNOSIS & SUBMIT</div>
+      <select id="trn-diag-select" class="trn-select" aria-label="故障定性选择">
+        <option value="">— 请选择故障定性 —</option>
+      </select>
+      <div id="trn-remediation-list" class="trn-rem-list"></div>
+      <button type="button" id="trn-btn-submit" class="trn-btn trn-btn-primary trn-btn-block">提交诊断并生成评定表</button>
+    </div>
+  `;
+  container.appendChild(wrap);
+
+  const scenarioSelect = wrap.querySelector('#trn-scenario-select');
+  const scenarioDesc = wrap.querySelector('#trn-scenario-desc');
+  const btnSafety = wrap.querySelector('#trn-btn-safety');
+  const redlineBanner = wrap.querySelector('#trn-redline-banner');
+  const btnPlay = wrap.querySelector('#trn-btn-play');
+  const btnXray = wrap.querySelector('#trn-btn-xray');
+  const btnBare = wrap.querySelector('#trn-btn-bare');
+  const btnLabels = wrap.querySelector('#trn-btn-labels');
+  const diagSelect = wrap.querySelector('#trn-diag-select');
+  const remList = wrap.querySelector('#trn-remediation-list');
+  const btnSubmit = wrap.querySelector('#trn-btn-submit');
+  const partNum = wrap.querySelector('#trn-part-num');
+  const partName = wrap.querySelector('#trn-part-name');
+  const partStd = wrap.querySelector('#trn-part-std');
+
+  scenarios.forEach((sc) => {
+    const opt = document.createElement('option');
+    opt.value = sc.scenarioId;
+    opt.textContent = `[${sc.difficulty}] ${sc.title}`;
+    scenarioSelect.appendChild(opt);
+  });
+
+  scenarioSelect.addEventListener('change', () => {
+    callbacks.onSelectScenario?.(scenarioSelect.value);
+  });
+
+  wrap.querySelectorAll('[data-mode]').forEach((b) => {
+    b.addEventListener('click', () => {
+      wrap.querySelectorAll('[data-mode]').forEach((x) => x.classList.toggle('is-active', x === b));
+      callbacks.onChangeMode?.(b.dataset.mode);
+    });
+  });
+
+  btnSafety.addEventListener('click', () => {
+    callbacks.onConfirmSafety?.();
+  });
+
+  wrap.querySelectorAll('[data-tool]').forEach((b) => {
+    b.addEventListener('click', () => {
+      wrap.querySelectorAll('[data-tool]').forEach((x) => x.classList.toggle('is-active', x === b));
+      callbacks.onSelectTool?.(b.dataset.tool);
+    });
+  });
+
+  wrap.querySelectorAll('[data-struct]').forEach((b) => {
+    b.addEventListener('click', () => {
+      wrap.querySelectorAll('[data-struct]').forEach((x) => x.classList.toggle('is-active', x === b));
+      callbacks.onSetStructure?.(b.dataset.struct);
+    });
+  });
+
+  btnPlay.addEventListener('click', () => callbacks.onTogglePlay?.());
+  btnXray.addEventListener('click', () => callbacks.onToggleXray?.());
+  btnBare.addEventListener('click', () => callbacks.onToggleBare?.());
+  btnLabels.addEventListener('click', () => callbacks.onToggleLabels?.());
+
+  wrap.querySelectorAll('[data-cam]').forEach((b) => {
+    b.addEventListener('click', () => callbacks.onSetCameraPreset?.(b.dataset.cam));
+  });
+
+  btnSubmit.addEventListener('click', () => {
+    const diagnosisCode = diagSelect.value;
+    const remediationCodes = [...remList.querySelectorAll('input:checked')].map((el) => el.value);
+    callbacks.onSubmit?.({ diagnosisCode, remediationCodes });
+  });
+
+  const setScenario = (sc) => {
+    scenarioSelect.value = sc.scenarioId;
+    scenarioDesc.textContent = sc.description;
+    btnSafety.classList.remove('is-confirmed');
+    btnSafety.textContent = '☐ 安全确认（停电/防护就绪）';
+    redlineBanner.hidden = true;
+
+    diagSelect.innerHTML = '<option value="">— 请选择故障定性 —</option>';
+    (sc.diagnosisOptions || []).forEach((optSpec) => {
+      const o = document.createElement('option');
+      o.value = optSpec.code;
+      o.textContent = optSpec.label;
+      diagSelect.appendChild(o);
+    });
+
+    remList.innerHTML = '';
+    (sc.remediationOptions || []).forEach((rem) => {
+      const lbl = document.createElement('label');
+      lbl.className = 'trn-rem-item';
+      lbl.innerHTML = `<input type="checkbox" value="${rem.code}" /><span>${rem.label}</span>`;
+      remList.appendChild(lbl);
+    });
+  };
+
+  const setSelectedPart = (partId) => {
+    const p = ZDJ9_PARTS.find((x) => x.id === partId);
+    if (!p) return;
+    partNum.textContent = p.num;
+    partName.textContent = p.shortName;
+    partStd.textContent = `${p.standard} ${p.curveLink}`;
+  };
+  setSelectedPart('indrod');
+
+  return {
+    setScenario,
+    setSelectedPart,
+    setSafetyConfirmed: (ok) => {
+      btnSafety.classList.toggle('is-confirmed', ok);
+      btnSafety.textContent = ok ? '☑ 已完成安全确认' : '☐ 安全确认（停电/防护就绪）';
+      if (ok) redlineBanner.hidden = true;
+    },
+    showRedLine: (msg) => {
+      redlineBanner.hidden = false;
+      redlineBanner.textContent = `⚠ 安全红线：${msg}`;
+    },
+    setPlaying: (playing) => {
+      btnPlay.textContent = playing ? '⏸ 暂停' : '▶ 操岔';
+      btnPlay.classList.toggle('is-active', playing);
+    },
+    setStructureActive: (mode) => {
+      wrap.querySelectorAll('[data-struct]').forEach((x) => x.classList.toggle('is-active', x.dataset.struct === mode));
+    },
+    setXrayActive: (on) => btnXray.classList.toggle('is-active', on),
+    setBareActive: (on) => btnBare.classList.toggle('is-active', on),
+    setLabelsActive: (on) => btnLabels.classList.toggle('is-active', on),
+    setModeActive: (mode) => {
+      wrap.querySelectorAll('[data-mode]').forEach((x) => x.classList.toggle('is-active', x.dataset.mode === mode));
+    },
+    setToolActive: (tool) => {
+      wrap.querySelectorAll('[data-tool]').forEach((x) => x.classList.toggle('is-active', x.dataset.tool === tool));
+    }
+  };
+}

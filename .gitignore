@@ -1,0 +1,18 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+exports/*.png
+exports/*.jpg
+exports/*.webp
+!exports/.gitkeep
+
+# Local / OS / IDE
+.env
+.env.local
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/
