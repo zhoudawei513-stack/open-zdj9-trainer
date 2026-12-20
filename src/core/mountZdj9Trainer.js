@@ -335,7 +335,7 @@ export function mountZdj9Trainer(container, options = {}) {
       bench.setCableBoxOpen(true);
       maintUI.setCableLidActive(true);
       st.cableBoxOpened = true;
-      maintEngine.record('open_cable_box', '打开轨旁电缆盒(XB)检查干燥清洁度');
+      maintEngine.record('open_cable_box', '打开 HZ-12 电缆终端盒检查双排导轨端子、接地排与绿板双电阻/双二极管模块');
       flyToPreset('cable_box');
       activeMaintTool = 'meter_287c';
       maintUI.setToolActive('meter_287c');
@@ -388,18 +388,19 @@ export function mountZdj9Trainer(container, options = {}) {
       return;
     }
 
-    // 3) Rail close-fit length check (feeler gauge)
+    // 3) Stroke (Level 0) & Close-fit length (Level 0.5) check
     if (pointId === 'RAIL_FIT_CHECK') {
       const rf = activeMaintScenario.railFit;
+      const fc = activeMaintScenario.frameCheck;
       st.checkedRailFit = true;
-      maintEngine.record('check_rail_fit', `塞尺测密贴长度 → ${rf.lengthMm}mm`);
+      maintEngine.record('check_rail_fit', `第0级开程 ${rf.strokeMm}mm · 第0.5级密贴长度 ${rf.lengthMm}mm`);
       overlay.markChecked(pointId);
       overlay.showActionCard({
-        kicker: '塞尺 · 尖轨密贴长度检查',
+        kicker: '塞尺 · 第0级开程 & 第0.5级密贴长度',
         title: rf.label,
         status: rf.status,
         value: rf.value,
-        hint: rf.hint,
+        hint: `${rf.hint}${fc ? `｜工务前提：${fc.railType} 顶铁 ${fc.topIronGapMm}mm（<1.5mm）、${fc.slidePlateNote}。` : ''}`,
         extraHtml: `
           <div class="mnt-rebound-viz">
             <div class="mnt-rebound-bar"><div class="mnt-rebound-fill is-ok" style="width:${Math.min(100, (rf.lengthMm / 320) * 100)}%"></div></div>
@@ -411,19 +412,52 @@ export function mountZdj9Trainer(container, options = {}) {
       return;
     }
 
-    // 4) Indication gap check
+    // 4) Indication gap check (Level 4 — MUST pass Levels 0, 0.5 & 1 first!)
     if (pointId === 'BP_GAP_CHECK') {
+      if (!maintEngine.priorityPrerequisitesMet()) {
+        const rl = maintEngine.triggerRedLine(
+          'PRIORITY_OUT_OF_ORDER',
+          '违反道岔调整优先级铁律：未完成第0级开程、第0.5级密贴长度及第1级 2/4mm 安全试验前，严禁提前核查或调整第4级表示缺口！'
+        );
+        maintUI.showRedLine(`${rl.message}${rl.penalty > 0 ? `（扣 ${rl.penalty} 分）` : ''}`);
+        overlay.showActionCard({
+          kicker: '优先级倒序拦截 · 严禁跳过 0–1 级',
+          title: '表示缺口 [第4级]',
+          status: 'abnormal',
+          value: '请先完成 0/0.5 级开程密贴 与 1 级 2/4mm 试验！',
+          hint: '铁律：开程是基础 → 密贴长度防假开程 → 2/4mm 是安全红线 → 反弹是质量 → 表示缺口是结果。'
+        });
+        syncMaintSteps();
+        return;
+      }
+
       const gp = activeMaintScenario.gap;
       st.checkedGap = true;
-      maintEngine.record('check_gap', `塞尺测表示缺口 → ${gp.value}`);
+      const needsClosure = Boolean(gp.needsAdjust && !st.gapAdjusted);
+      maintEngine.record('check_gap', `第4级表示缺口复核 → ${needsClosure ? gp.value : '定位 2.0 mm / 反位 2.0 mm'}`);
       overlay.markChecked(pointId);
-      overlay.showProbeResult({
-        pointId,
-        label: gp.label,
-        toolUsed: 'feeler_gauge',
-        positionTag: '定位/反位复核',
-        gapSummary: { active: getCurrentPositionKey(), normalMm: gp.normalMm, reverseMm: gp.reverseMm, faultPos: null },
-        result: { status: gp.status, value: gp.value, hint: gp.hint }
+      overlay.showActionCard({
+        kicker: `塞尺 · 第4级表示缺口${needsClosure ? '（超差待调）' : '（达标）'}`,
+        title: gp.label,
+        status: needsClosure ? 'abnormal' : 'normal',
+        value: needsClosure ? gp.value : `定位 ${gp.normalMm.toFixed(1)} mm / 反位 ${(gp.needsAdjust ? 2.0 : gp.reverseMm).toFixed(1)} mm（合格 2±0.5 mm）`,
+        hint: needsClosure ? gp.hint : '已按优先级完成 0–2 级基础检验，定位与反位双侧缺口均符合 2±0.5 mm 标准。',
+        actionLabel: needsClosure ? '🔧 执行四步缺口调整 +“3来回→2/4mm→2来回”复核闭环' : '',
+        onAction: needsClosure
+          ? () => {
+              st.gapAdjusted = true;
+              zdj9.setScenarioKinematics({ mode: 'normal', normalGapMm: gp.normalMm, reverseGapMm: 2.0, contactsEngaged: true });
+              maintEngine.record('adjust_gap_closure', '四步调整表示缺口并完成“3来回→2/4mm→2来回”复核，定位2.0mm/反位2.0mm');
+              overlay.showActionCard({
+                kicker: '四步调整与复核闭环完成',
+                title: gp.label,
+                status: 'normal',
+                value: '定位 2.0 mm / 反位 2.0 mm（复核达标）',
+                hint: '①松螺母→②贴合有/无扣轴套→③同步校准紧固→④3来回+2/4mm试验+2来回确认无跑偏！'
+              });
+              syncMaintSteps();
+            }
+          : null
       });
       syncMaintSteps();
       return;
@@ -682,6 +716,7 @@ export function mountZdj9Trainer(container, options = {}) {
     onConfirmSafety: () => {
       assessment.record('confirm_safety', '完成安全防护确认');
       cockpit.setSafetyConfirmed(true);
+      bench.setSafetyBeaconActive(true);
     },
     onTogglePower: () => {
       powerState = powerState === 'live' ? 'off' : 'live';
@@ -727,8 +762,9 @@ export function mountZdj9Trainer(container, options = {}) {
     onSelectScenario: (id) => loadMaintenanceScenario(id),
     onConfirmSafety: () => {
       maintEngine.getState().safetyConfirmed = true;
-      maintEngine.record('confirm_safety', '完成日常检修安全防护确认');
+      maintEngine.record('confirm_safety', '完成联控呼唤应答、核对道岔号并布设红闪灯防护');
       maintUI.setSafetyConfirmed(true);
+      bench.setSafetyBeaconActive(true);
       syncMaintSteps();
     },
     onTogglePower: () => {
@@ -781,7 +817,11 @@ export function mountZdj9Trainer(container, options = {}) {
   const diagCurveEl = curveSlot.querySelector('.trn-chart-wrap');
 
   const syncMaintSteps = () => {
-    maintUI.updateSteps(maintEngine.getStepStatus(), maintEngine.getCompletionPercent());
+    maintUI.updateSteps(
+      maintEngine.getStepStatus(),
+      maintEngine.getCompletionPercent(),
+      maintEngine.getPriorityStatus()
+    );
   };
 
   const applyFaultHighlight = () => {
@@ -801,6 +841,7 @@ export function mountZdj9Trainer(container, options = {}) {
     gaugeBlockMode = 'none';
     bench.setGaugeBlock('none');
     bench.setCableBoxOpen(false);
+    bench.setSafetyBeaconActive(false);
     crankInserted = false;
     zdj9.setHandCrankState({ inserted: false, spinAngle: 0 });
 
@@ -859,6 +900,7 @@ export function mountZdj9Trainer(container, options = {}) {
     zdj9.setScenarioKinematics({ mode: 'normal', normalGapMm: activeMaintScenario.gap.normalMm, reverseGapMm: activeMaintScenario.gap.reverseMm, contactsEngaged: true });
     bench.setGaugeBlock('none');
     bench.setCableBoxOpen(false);
+    bench.setSafetyBeaconActive(false);
     bench.setCycleState(0, false, 1);
 
     maintEngine.reset(activeMaintScenario);

@@ -1,7 +1,8 @@
 import { MAINTENANCE_RED_LINES, MAINTENANCE_STEPS } from '../data/maintenanceData.js';
 
 /**
- * Routine maintenance checklist, red-line enforcement, and 100-point scoring engine.
+ * Routine maintenance checklist, adjustment-priority guard, red-line
+ * enforcement, and 100-point scoring engine.
  */
 export function createMaintenanceEngine() {
   let scenario = null;
@@ -22,6 +23,7 @@ export function createMaintenanceEngine() {
       tightenedHangingBolt: false,
       checkedRailFit: false,
       checkedGap: false,
+      gapAdjusted: false,
       tested2mm: false,
       tested4mm: false,
       crankInserted: false,
@@ -66,16 +68,36 @@ export function createMaintenanceEngine() {
     return { alreadyPenalized: false, code: spec.code, penalty: spec.penalty, message: spec.message };
   };
 
+  const priorityPrerequisitesMet = () => Boolean(state.checkedRailFit && state.tested2mm && state.tested4mm);
+
   const getStepStatus = () => {
     const needsTighten = Boolean(scenario?.bolts?.BOLT_HANGING_IRON?.loose);
+    const needsGapAdjust = Boolean(scenario?.gap?.needsAdjust);
     const boltsDone = state.checkedMountBolt && state.checkedHangingBolt && (!needsTighten || state.tightenedHangingBolt);
+    const crankGapDone = state.crankTested && state.crankRemovedAndRestored && state.checkedGap && (!needsGapAdjust || state.gapAdjusted);
     return {
       safety: state.safetyConfirmed,
       cable_box: state.cableBoxOpened && state.cableBoxMeasured,
       bolts: boltsDone,
-      feeler: state.checkedRailFit && state.checkedGap,
+      stroke_fit: state.checkedRailFit,
       gauge_24: state.tested2mm && state.tested4mm,
-      crank: state.crankTested && state.crankRemovedAndRestored
+      crank_gap: crankGapDone
+    };
+  };
+
+  const getPriorityStatus = () => {
+    const needsTighten = Boolean(scenario?.bolts?.BOLT_HANGING_IRON?.loose);
+    const needsGapAdjust = Boolean(scenario?.gap?.needsAdjust);
+    const boltsDone = state.checkedMountBolt && state.checkedHangingBolt && (!needsTighten || state.tightenedHangingBolt);
+    return {
+      'L-1': state.safetyConfirmed && boltsDone,
+      L0: state.checkedRailFit,
+      'L0.5': state.checkedRailFit,
+      L1: state.tested2mm && state.tested4mm,
+      'L1.5': state.tested2mm && state.tested4mm,
+      L2: state.crankTested,
+      L3: boltsDone && state.checkedRailFit,
+      L4: state.checkedGap && (!needsGapAdjust || state.gapAdjusted)
     };
   };
 
@@ -87,39 +109,45 @@ export function createMaintenanceEngine() {
 
   const evaluate = () => {
     const st = getStepStatus();
+    const needsTighten = Boolean(scenario?.bolts?.BOLT_HANGING_IRON?.loose);
+    const needsGapAdjust = Boolean(scenario?.gap?.needsAdjust);
+
     const breakdown = {
-      safety: { label: '安全确认', max: 15, score: st.safety ? 15 : 0 },
+      safety: { label: '联控与安全防护', max: 15, score: st.safety ? 15 : 0 },
       cable_box: {
-        label: '电缆盒核查',
-        max: 20,
-        score: (state.cableBoxOpened ? 8 : 0) + (state.cableBoxMeasured ? 12 : 0)
+        label: 'HZ-12 电缆盒核查',
+        max: 15,
+        score: (state.cableBoxOpened ? 6 : 0) + (state.cableBoxMeasured ? 9 : 0)
       },
       bolts: {
-        label: '螺栓敲检',
+        label: '结合部与螺栓敲检',
         max: 15,
         score: (() => {
           let s = 0;
           if (state.checkedMountBolt) s += 5;
           if (state.checkedHangingBolt) s += 5;
-          const needsTighten = Boolean(scenario?.bolts?.BOLT_HANGING_IRON?.loose);
           if (!needsTighten || state.tightenedHangingBolt) s += 5;
           return s;
         })()
       },
-      feeler: {
-        label: '密贴与缺口',
+      stroke_fit: {
+        label: '0/0.5级 开程与密贴',
         max: 15,
-        score: (state.checkedRailFit ? 8 : 0) + (state.checkedGap ? 7 : 0)
+        score: state.checkedRailFit ? 15 : 0
       },
       gauge_24: {
-        label: '2/4mm 试验',
+        label: '1级 2/4mm 试验',
         max: 20,
         score: (state.tested2mm ? 10 : 0) + (state.tested4mm ? 10 : 0)
       },
-      crank: {
-        label: '手摇与恢复',
-        max: 15,
-        score: (state.crankTested ? 10 : 0) + (state.crankRemovedAndRestored ? 5 : 0)
+      crank_gap: {
+        label: '2级反弹与4级缺口',
+        max: 20,
+        score:
+          (state.crankTested ? 8 : 0) +
+          (state.crankRemovedAndRestored ? 5 : 0) +
+          (state.checkedGap ? 5 : 0) +
+          (!needsGapAdjust || state.gapAdjusted ? 2 : 0)
       }
     };
 
@@ -130,14 +158,14 @@ export function createMaintenanceEngine() {
     const grade = finalScore >= 90 ? '优秀' : finalScore >= 80 ? '良好' : finalScore >= 60 ? '合格' : '待加强';
 
     const notes = [];
-    if (!st.cable_box) notes.push('未完整执行电缆盒开盖与 287C 电压核查。');
-    if (!st.bolts) notes.push('螺栓敲检未全覆盖或未完成松动隐患复紧。');
-    if (!st.feeler) notes.push('未同时完成尖轨密贴长度与表示缺口塞尺测量。');
-    if (!st.gauge_24) notes.push('2mm 锁闭与 4mm 不锁闭扳动试验未全部完成。');
-    if (!st.crank) notes.push('未完成断电手摇把反弹手感检验或未及时拔出恢复遮断器。');
-    if (totalPenalty > 0) notes.push(`触发安全红线扣分合计 -${totalPenalty} 分，须严守停断电与工具规范。`);
+    if (!st.cable_box) notes.push('未完整执行 HZ-12 电缆盒开盖与 287C 电压核查。');
+    if (!st.bolts) notes.push('工电结合部/螺栓敲检未全覆盖或未完成松动隐患复紧。');
+    if (!st.stroke_fit) notes.push('未核查第0级开程(160±3mm)与第0.5级密贴长度(≤0.2/1.0mm)。');
+    if (!st.gauge_24) notes.push('第1级 2mm 锁闭与 4mm 不锁闭安全试验未全部完成。');
+    if (!st.crank_gap) notes.push('未完整执行断电手摇反弹检验、拔出恢复或第4级表示缺口复核/调整闭环。');
+    if (totalPenalty > 0) notes.push(`触发红线扣分合计 -${totalPenalty} 分，须严守联控、停断电及调整优先级铁律。`);
     if (notes.length === 0) {
-      notes.push('完整规范完成日常检修 6 大工序（电缆盒→螺栓敲检→密贴缺口→2/4mm试验→手摇反弹→恢复供电），作业质量优秀。');
+      notes.push('严格遵循“联控红闪灯防护→HZ-12核查→先工务后电务→0级开程→0.5级密贴→1级2/4mm→2级手摇反弹→4级缺口”全闭环流程；收尾请核对室内外表示一致、绝缘件禁注油、接点清洁防碳化并加锁销点。');
     }
 
     return {
@@ -160,8 +188,10 @@ export function createMaintenanceEngine() {
     record,
     triggerRedLine,
     evaluate,
+    priorityPrerequisitesMet,
     getState: () => state,
     getStepStatus,
+    getPriorityStatus,
     getCompletionPercent,
     getTrace: () => [...trace]
   };

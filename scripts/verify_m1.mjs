@@ -31,7 +31,23 @@ const forbiddenTerms = [
   ['燕', '尾'].join(''),
   ['C 型', '锁钩'].join(''),
   ['C型', '锁钩'].join(''),
-  ['DC ', '65 V'].join('')
+  ['DC ', '65 V'].join(''),
+  ['Q/KD', 'YBZ'].join(''),
+  ['大梨', '园'].join(''),
+  ['大板', '桥'].join(''),
+  ['石', '咀'].join(''),
+  ['环城', '南路'].join(''),
+  ['严家', '山'].join(''),
+  ['五腊', '村'].join(''),
+  ['羊肠', '村'].join(''),
+  ['东部', '汽车'].join(''),
+  ['霸', '州'].join(''),
+  ['冀', '精'].join(''),
+  ['16', '88'].join(''),
+  ['cg', 'model'].join(''),
+  ['徐文', '涛'].join(''),
+  ['轨一', '班组'].join(''),
+  ['首期', '车间'].join('')
 ];
 
 const skipDirs = new Set(['node_modules', '.git', 'dist', 'exports']);
@@ -227,19 +243,38 @@ await page.waitForTimeout(1000);
 await page.selectOption('#mnt-scenario-select', 'MAINT-HAZ-02');
 await page.waitForTimeout(600);
 
-// Step 1: Safety confirmation
+// E1) Verify Priority Out-of-Order Guard: clicking Level 4 gap BEFORE Levels 0/0.5/1 triggers warning
+await page.click('#mnt-btn-safety');
+await page.click('[data-mnt-tool="feeler"]');
+await page.click('.trn-tp-pin[data-point-id="BP_GAP_CHECK"]');
+await page.waitForTimeout(250);
+const prioWarn = await page.textContent('#mnt-redline-banner');
+if (!prioWarn.includes('优先级')) {
+  throw new Error(`Expected priority out-of-order warning, got: ${prioWarn}`);
+}
+
+// E2) Reload MAINT-HAZ-02 cleanly for zero-penalty full run
+await page.evaluate(() => window.__OPEN_ZDJ9_TRAINER__.loadMaintenanceScenario('MAINT-HAZ-02'));
+await page.waitForTimeout(600);
+
+// Step 1: Radio call-and-response & safety confirmation (red beacon on)
 await page.click('#mnt-btn-safety');
 
-// Step 2: Cable box open & 287C voltage check (51.9 V AC in HAZ scenario)
+// Step 2: HZ-12 Cable box open & 287C voltage check (51.9 V AC in HAZ scenario)
 await page.click('[data-mnt-tool="meter_287c"]');
 await page.click('.m287-range-btn[data-range="v_ac"]');
 await page.click('.trn-tp-pin[data-point-id="CABLE_BOX_XB"]');
-await page.waitForTimeout(300);
+await page.waitForTimeout(900);
 const cbVac = await page.textContent('#m287-val');
 if (!cbVac.includes('51.9')) {
-  throw new Error(`Expected MAINT-HAZ-02 cable box 51.9 V AC, got: ${cbVac}`);
+  throw new Error(`Expected MAINT-HAZ-02 HZ-12 cable box 51.9 V AC, got: ${cbVac}`);
 }
-await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_maint_cablebox.png') });
+await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_hz12_cablebox.png') });
+
+// Capture 4-rod internal-locking linkage close-up
+await page.click('[data-mnt-cam="linkage"]');
+await page.waitForTimeout(900);
+await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_4rod_intlink.png') });
 
 // Step 3: Hammer check mount bolt & hanging iron bolt (switch camera to bolts view first!)
 await page.click('[data-mnt-cam="bolts"]');
@@ -256,28 +291,34 @@ if (!looseText.includes('松动')) {
 await page.click('#trn-probe-action'); // Tighten bolt!
 await page.waitForTimeout(200);
 
-// Step 4: Feeler gauge check rail fit length & gap (overview camera)
+// Step 4: Feeler gauge check Level 0 stroke & Level 0.5 close-fit length (overview camera)
 await page.click('[data-mnt-cam="overview"]');
 await page.waitForTimeout(700);
 await page.click('[data-mnt-tool="feeler"]');
 await page.click('.trn-tp-pin[data-point-id="RAIL_FIT_CHECK"]');
-await page.waitForTimeout(200);
-await page.click('.trn-tp-pin[data-point-id="BP_GAP_CHECK"]');
-await page.waitForTimeout(200);
+await page.waitForTimeout(250);
+const fitTxt = await page.textContent('.trn-probe-card');
+if (!fitTxt.includes('161') || !fitTxt.includes('0.12')) {
+  throw new Error(`Expected Level 0/0.5 stroke & fit reading (161/0.12), got: ${fitTxt}`);
+}
 
-// Step 5: 2mm lock test & 4mm non-lock test
+// Step 5: Level 1 2mm lock test & 4mm non-lock test (verifies 启动片 & 未锁闭)
 await page.click('[data-mnt-tool="gauge_24"]');
 await page.click('#mnt-btn-test-2mm');
 await page.waitForTimeout(200);
+const gauge2Txt = await page.textContent('#mnt-gauge-status');
+if (!gauge2Txt.includes('启动片落下')) {
+  throw new Error(`Expected 2mm lock test to mention 启动片落下, got: ${gauge2Txt}`);
+}
 await page.click('#mnt-btn-test-4mm');
 await page.waitForTimeout(250);
 const gauge4Txt = await page.textContent('#mnt-gauge-status');
-if (!gauge4Txt.includes('4 mm') || !gauge4Txt.includes('未锁闭')) {
-  throw new Error(`Expected 4mm non-lock result, got: ${gauge4Txt}`);
+if (!gauge4Txt.includes('4 mm') || !gauge4Txt.includes('未锁闭') || !gauge4Txt.includes('启动片仍在动作板上')) {
+  throw new Error(`Expected 4mm non-lock result with 启动片仍在动作板上, got: ${gauge4Txt}`);
 }
 await page.click('#mnt-btn-test-clear');
 
-// Step 6: Cut off power -> insert hand crank -> spin rebound (48°) -> remove & restore
+// Step 6a: Cut off power -> insert hand crank -> spin rebound (48°) -> remove & restore
 await page.click('#mnt-btn-power');
 await page.click('#mnt-btn-crank-in');
 await page.waitForTimeout(700);
@@ -291,6 +332,13 @@ await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_maint_cr
 await page.click('#mnt-btn-crank-out');
 await page.waitForTimeout(250);
 
+// Step 6b: Now Level 4 gap check is ALLOWED (Levels 0-2 complete!)
+await page.click('[data-mnt-cam="overview"]');
+await page.waitForTimeout(700);
+await page.click('[data-mnt-tool="feeler"]');
+await page.click('.trn-tp-pin[data-point-id="BP_GAP_CHECK"]');
+await page.waitForTimeout(250);
+
 const maintPct = await page.textContent('#mnt-pct');
 if (maintPct !== '100%') {
   throw new Error(`Expected 100% maintenance completion, got: ${maintPct}`);
@@ -299,6 +347,53 @@ if (maintPct !== '100%') {
 await page.click('#mnt-btn-submit');
 await page.waitForTimeout(300);
 const maintScore = Number(await page.textContent('.trn-eval-score').then((t) => t.split('/')[0]));
+await page.click('#trn-eval-close');
+
+// F) Test MAINT-PRIO-03 full priority flow + 4-step gap adjustment closure
+await page.selectOption('#mnt-scenario-select', 'MAINT-PRIO-03');
+await page.waitForTimeout(600);
+await page.click('#mnt-btn-safety');
+await page.click('[data-mnt-tool="meter_287c"]');
+await page.click('.m287-range-btn[data-range="v_ac"]');
+await page.click('.trn-tp-pin[data-point-id="CABLE_BOX_XB"]');
+await page.waitForTimeout(250);
+await page.click('[data-mnt-cam="bolts"]');
+await page.waitForTimeout(650);
+await page.click('[data-mnt-tool="hammer"]');
+await page.click('.trn-tp-pin[data-point-id="BOLT_MOUNT_FOOT"]');
+await page.click('.trn-tp-pin[data-point-id="BOLT_HANGING_IRON"]');
+await page.click('[data-mnt-cam="overview"]');
+await page.waitForTimeout(650);
+await page.click('[data-mnt-tool="feeler"]');
+await page.click('.trn-tp-pin[data-point-id="RAIL_FIT_CHECK"]');
+await page.click('[data-mnt-tool="gauge_24"]');
+await page.click('#mnt-btn-test-2mm');
+await page.click('#mnt-btn-test-4mm');
+await page.click('#mnt-btn-test-clear');
+await page.click('#mnt-btn-power');
+await page.click('#mnt-btn-crank-in');
+await page.waitForTimeout(300);
+await page.click('#mnt-btn-crank-spin');
+await page.click('#mnt-btn-crank-out');
+await page.click('[data-mnt-cam="overview"]');
+await page.waitForTimeout(650);
+await page.click('[data-mnt-tool="feeler"]');
+await page.click('.trn-tp-pin[data-point-id="BP_GAP_CHECK"]');
+await page.waitForTimeout(250);
+const prioGapBefore = await page.textContent('.trn-probe-card');
+if (!prioGapBefore.includes('3.4 mm')) {
+  throw new Error(`Expected MAINT-PRIO-03 reverse gap 3.4 mm, got: ${prioGapBefore}`);
+}
+await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_maint_priority.png') });
+await page.click('#trn-probe-action'); // Execute 4-step adjustment + 3-cycle/2-4mm/2-cycle closure!
+await page.waitForTimeout(250);
+const prioPct = await page.textContent('#mnt-pct');
+if (prioPct !== '100%') {
+  throw new Error(`Expected 100% completion on MAINT-PRIO-03, got: ${prioPct}`);
+}
+await page.click('#mnt-btn-submit');
+await page.waitForTimeout(300);
+const prioScore = Number(await page.textContent('.trn-eval-score').then((t) => t.split('/')[0]));
 await page.click('#trn-eval-close');
 
 // Switch back to Diagnosis Mode cleanly
@@ -325,9 +420,12 @@ console.log(JSON.stringify({
   cbVac,
   maintPct,
   maintScore,
+  prioPct,
+  prioScore,
+  prioGuardVerified: true,
   backMode
 }, null, 2));
 
-if (errors.length > 0 || evalScore < 85 || maintScore < 90 || !hasCurvePng || backMode !== 'diagnosis') {
+if (errors.length > 0 || evalScore < 85 || maintScore < 100 || prioScore < 100 || !hasCurvePng || backMode !== 'diagnosis') {
   process.exit(1);
 }

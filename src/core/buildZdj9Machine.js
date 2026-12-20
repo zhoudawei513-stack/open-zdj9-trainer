@@ -1044,7 +1044,11 @@ export function buildZdj9Machine() {
     g.add(tieLinkRod);
   }
 
-  // [12] Internal-locking track connection: close-fit adjusting rod, insulated joint & indication tie rods
+  // [12] Internal-locking 4-rod track linkage:
+  //   1) 尖端杆 (Point Tip Rod + angled tip irons at switch blades)
+  //   2) 第一连接杆 (First Connecting Rod maintaining blade spacing)
+  //   3) 密贴调整杆 (Close-Fit Adjusting Rod via vertical bracket to first rod & throw rod)
+  //   4) 表示连接杆 (Indication Connecting Rod via tongue iron on tip rod to dual ind rods)
   let intLinkRodMoverRef, nearIndTieRef, farIndTieRef;
   {
     const g = registerPart(getPartSpec('intlink'));
@@ -1052,57 +1056,119 @@ export function buildZdj9Machine() {
     intLinkRodMoverRef = new THREE.Group();
     g.add(intLinkRodMoverRef);
 
-    // Main horizontal throw connection / close-fit adjusting rod
-    const adjRodBar = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.72, 16), machinedSteelMat);
+    // Rod 1: 尖端杆 (cylindrical bar between two switch blades with angled 尖端铁 lugs)
+    const tipRodX = -0.055;
+    const tipRodY = -0.036;
+    const tipRod = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.62, 16), machinedSteelMat);
+    tipRod.rotation.x = Math.PI / 2;
+    tipRod.position.set(tipRodX, tipRodY, 0.86);
+    intLinkRodMoverRef.add(tipRod);
+
+    // Center threaded adjusting sleeve & dual lock nuts on tip rod
+    const tipSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.088, 6), housingCharcoalMat);
+    tipSleeve.rotation.x = Math.PI / 2;
+    tipSleeve.position.set(tipRodX, tipRodY, 0.86);
+    intLinkRodMoverRef.add(tipSleeve);
+    [0.808, 0.912].forEach((nz) => {
+      const nut = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.020, 0.012, 6), brassGoldMat);
+      nut.rotation.x = Math.PI / 2;
+      nut.position.set(tipRodX, tipRodY, nz);
+      intLinkRodMoverRef.add(nut);
+    });
+
+    // Left & right angled 尖端铁 bolted to switch blades
+    [0.58, 1.14].forEach((wz, idx) => {
+      const sign = idx === 0 ? -1 : 1;
+      const tipIronBase = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.040, 0.036), machinedSteelMat);
+      tipIronBase.position.set(tipRodX, tipRodY, wz + sign * 0.018);
+      intLinkRodMoverRef.add(tipIronBase);
+      const tipIronArm = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.054, 0.068), housingCharcoalMat);
+      tipIronArm.position.set(tipRodX + 0.026, tipRodY, wz + sign * 0.028);
+      intLinkRodMoverRef.add(tipIronArm);
+      const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.056, 10), safetyYellowMat);
+      pin.position.set(tipRodX, tipRodY + 0.008, wz);
+      intLinkRodMoverRef.add(pin);
+    });
+
+    // Rod 2: 第一连接杆 (flat rectangular steel bar parallel behind tip rod)
+    const conn1X = 0.115;
+    const conn1Y = -0.044;
+    const firstConnBar = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.024, 0.64), housingCharcoalMat);
+    firstConnBar.position.set(conn1X, conn1Y, 0.86);
+    intLinkRodMoverRef.add(firstConnBar);
+
+    [0.58, 1.14].forEach((wz) => {
+      const endClamp = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.034, 0.048), machinedSteelMat);
+      endClamp.position.set(conn1X, conn1Y, wz);
+      intLinkRodMoverRef.add(endClamp);
+    });
+    // Vertical clamping studs + yellow cotter pins along first connecting rod
+    [0.74, 0.82, 0.90, 0.98].forEach((sz) => {
+      const stud = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.042, 6), machinedSteelMat);
+      stud.position.set(conn1X, conn1Y + 0.008, sz);
+      intLinkRodMoverRef.add(stud);
+      const cotter = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.0035, 0.0035), safetyYellowMat);
+      cotter.position.set(conn1X, conn1Y + 0.028, sz);
+      intLinkRodMoverRef.add(cotter);
+    });
+
+    // 立式杆架 (Vertical bracket bridging 第一连接杆 to 密贴调整杆)
+    const verticalBracket = new THREE.Mesh(new THREE.BoxGeometry(0.118, 0.052, 0.068), darkHardSteelMat);
+    verticalBracket.position.set(0.072, -0.044, 0.86);
+    intLinkRodMoverRef.add(verticalBracket);
+
+    // Rod 3: 密贴调整杆 (Connects ZDJ9 动作杆 fork at x=0.028 to vertical bracket)
+    const adjRodBar = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.56, 16), machinedSteelMat);
     adjRodBar.rotation.x = Math.PI / 2;
-    adjRodBar.position.set(0.028, -0.048, 0.87);
+    adjRodBar.position.set(0.028, -0.048, 0.72);
     intLinkRodMoverRef.add(adjRodBar);
 
     // Center insulated joint sleeve + 4 clamping bolts + yellow cotter pins
     const insulSleeve = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.038, 0.14), insulPurpleMat);
-    insulSleeve.position.set(0.028, -0.048, 0.86);
+    insulSleeve.position.set(0.028, -0.048, 0.68);
     intLinkRodMoverRef.add(insulSleeve);
 
     [-0.046, -0.015, 0.015, 0.046].forEach((sz) => {
       const vBolt = new THREE.Mesh(new THREE.CylinderGeometry(0.0052, 0.0052, 0.052, 6), machinedSteelMat);
-      vBolt.position.set(0.028, -0.044, 0.86 + sz);
+      vBolt.position.set(0.028, -0.044, 0.68 + sz);
       intLinkRodMoverRef.add(vBolt);
       const yPin = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.0035, 0.0035), safetyYellowMat);
-      yPin.position.set(0.028, -0.017, 0.86 + sz);
+      yPin.position.set(0.028, -0.017, 0.68 + sz);
       intLinkRodMoverRef.add(yPin);
     });
 
-    // Near & far switch-blade tip lugs + dual hex close-fit adjusting nuts
-    [0.58, 1.14].forEach((wz, idx) => {
-      const sign = idx === 0 ? -1 : 1;
-      const tipLug = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.044, 0.052), housingCharcoalMat);
-      tipLug.position.set(0.028, -0.046, wz);
-      intLinkRodMoverRef.add(tipLug);
-
-      // Dual hex lock nuts for internal-locking close-fit adjustment
-      [wz - sign * 0.042, wz + sign * 0.042].forEach((nz) => {
-        const hexNut = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.014, 6), brassGoldMat);
-        hexNut.rotation.x = Math.PI / 2;
-        hexNut.position.set(0.028, -0.048, nz);
-        intLinkRodMoverRef.add(hexNut);
-      });
-
-      const insulWasher = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.021, 0.008, 16), safetyYellowMat);
-      insulWasher.rotation.x = Math.PI / 2;
-      insulWasher.position.set(0.028, -0.048, wz - sign * 0.031);
-      intLinkRodMoverRef.add(insulWasher);
+    // Dual hex close-fit adjusting lock nuts & insulated washer
+    [0.54, 0.60, 0.81, 0.91].forEach((nz) => {
+      const hexNut = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.014, 6), brassGoldMat);
+      hexNut.rotation.x = Math.PI / 2;
+      hexNut.position.set(0.028, -0.048, nz);
+      intLinkRodMoverRef.add(hexNut);
     });
+    const insulWasher = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.021, 0.008, 16), safetyYellowMat);
+    insulWasher.rotation.x = Math.PI / 2;
+    insulWasher.position.set(0.028, -0.048, 0.575);
+    intLinkRodMoverRef.add(insulWasher);
 
-    // Short & long indication tie rods connecting switch blades to dual stacked indication rods
-    nearIndTieRef = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.16, 12), machinedSteelMat);
+    // 舌铁 (Tongue iron lug linking 尖端杆 center to 表示连接杆)
+    const tongueIron = new THREE.Mesh(new THREE.BoxGeometry(0.078, 0.026, 0.062), machinedSteelMat);
+    tongueIron.position.set(-0.080, -0.028, 0.86);
+    intLinkRodMoverRef.add(tongueIron);
+
+    // Rod 4: 表示连接杆 (dual parallel indication connecting tie rods aligned to x=-0.105)
+    nearIndTieRef = new THREE.Mesh(new THREE.CylinderGeometry(0.0095, 0.0095, 0.24, 12), machinedSteelMat);
     nearIndTieRef.rotation.x = Math.PI / 2;
-    nearIndTieRef.position.set(-0.105, -0.044, 0.60);
+    nearIndTieRef.position.set(-0.105, -0.044, 0.58);
     g.add(nearIndTieRef);
 
-    farIndTieRef = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.62, 12), machinedSteelMat);
+    farIndTieRef = new THREE.Mesh(new THREE.CylinderGeometry(0.0095, 0.0095, 0.56, 12), machinedSteelMat);
     farIndTieRef.rotation.x = Math.PI / 2;
-    farIndTieRef.position.set(-0.105, -0.012, 0.85);
+    farIndTieRef.position.set(-0.105, -0.014, 0.72);
     g.add(farIndTieRef);
+
+    const indCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.036, 6), brassGoldMat);
+    indCollar.rotation.x = Math.PI / 2;
+    indCollar.position.set(-0.105, -0.014, 0.66);
+    intLinkRodMoverRef.add(indCollar);
   }
 
   finalizePartMeshes();
@@ -1324,8 +1390,8 @@ export function buildZdj9Machine() {
     if (intLinkRodMoverRef) intLinkRodMoverRef.position.z = rodZ + trailShiftZ + jamJitterZ;
     if (upperIndRodRef) upperIndRodRef.position.z = rodZ + trailShiftZ * 0.75 + gapDeviationZ;
     if (lowerIndRodRef) lowerIndRodRef.position.z = rodZ + trailShiftZ * 0.55 + gapDeviationZ;
-    if (nearIndTieRef) nearIndTieRef.position.z = 0.60 + rodZ;
-    if (farIndTieRef) farIndTieRef.position.z = 0.85 + rodZ;
+    if (nearIndTieRef) nearIndTieRef.position.z = 0.58 + rodZ;
+    if (farIndTieRef) farIndTieRef.position.z = 0.72 + rodZ;
 
     let lockEngage = 0;
     if (p < 0.16) lockEngage = 1.0 - p / 0.16;

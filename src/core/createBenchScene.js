@@ -28,9 +28,14 @@ export const CAMERA_PRESETS = {
     target: [0.02, 1.02, 0.04]
   },
   cable_box: {
-    label: '电缆盒',
-    pos: [-1.05, 1.38, 1.38],
-    target: [-0.46, 0.94, 0.76]
+    label: 'HZ-12 电缆盒',
+    pos: [-0.68, 1.48, 1.08],
+    target: [-0.46, 0.89, 0.76]
+  },
+  linkage: {
+    label: '四杆连接',
+    pos: [0.16, 1.46, 0.62],
+    target: [0.38, 0.92, -0.14]
   },
   bolts: {
     label: '螺栓检查',
@@ -43,6 +48,69 @@ export const CAMERA_PRESETS = {
     target: [-0.88, 1.01, -0.34]
   }
 };
+
+function createHz12LidTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const ctx = c.getContext('2d');
+
+  ctx.fillStyle = '#363d48';
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Subtle cast texture border
+  ctx.strokeStyle = 'rgba(20, 24, 30, 0.7)';
+  ctx.lineWidth = 20;
+  ctx.strokeRect(20, 20, 472, 472);
+
+  ctx.strokeStyle = 'rgba(130, 142, 160, 0.25)';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(48, 48, 416, 416);
+
+  // Embossed neutral "HZ-12" label (no vendor logo)
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '800 84px "Segoe UI", Arial, sans-serif';
+  ctx.fillStyle = 'rgba(18, 22, 28, 0.85)';
+  ctx.fillText('HZ-12', 259, 259);
+  ctx.fillStyle = 'rgba(128, 138, 154, 0.75)';
+  ctx.fillText('HZ-12', 253, 253);
+  ctx.fillStyle = '#47505e';
+  ctx.fillText('HZ-12', 256, 256);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createWagoStripLabelTexture(startNum) {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#e6ecf2';
+  ctx.fillRect(0, 0, 512, 64);
+  ctx.strokeStyle = '#9aa5b4';
+  ctx.lineWidth = 2;
+  ctx.fillStyle = '#1e293b';
+  ctx.font = '700 22px Consolas, monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const step = 512 / 12;
+  for (let i = 0; i < 12; i++) {
+    const x = i * step;
+    if (i > 0) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, 64);
+      ctx.stroke();
+    }
+    ctx.fillText(String(startNum + i), x + step / 2, 33);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
 
 export function createBenchScene(scene) {
   const root = new THREE.Group();
@@ -264,49 +332,276 @@ export function createBenchScene(scene) {
   sensorBox.castShadow = true;
   benchGroup.add(sensorBox);
 
-  // Trackside XB Cable Box (hinged lid + 12 terminal posts X1-X5 + cable conduit)
+  // Rail web spacer blocks (顶铁) between stock rail inner web and movable blade path
+  [-0.78, -0.32, 0.58].forEach((tx) => {
+    const spacerFar = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.044, 0.022), steelDarkMat);
+    spacerFar.position.set(tx, 0.928, -0.715);
+    benchGroup.add(spacerFar);
+    const spacerNear = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.044, 0.022), steelDarkMat);
+    spacerNear.position.set(tx, 0.928, -0.045);
+    benchGroup.add(spacerNear);
+    const spacerBolt = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.042, 6), railSteelMat);
+    spacerBolt.rotation.x = Math.PI / 2;
+    spacerBolt.position.set(tx, 0.928, -0.026);
+    benchGroup.add(spacerBolt);
+  });
+
+  // Trackside work-zone safety red flashing beacon (active once safety confirmed)
+  const beaconStand = new THREE.Group();
+  beaconStand.name = 'Safety_Red_Beacon';
+  beaconStand.position.set(-1.12, 0.804, 0.68);
+  const beaconBase = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.072, 0.028, 16), steelDarkMat);
+  beaconBase.position.y = 0.014;
+  beaconStand.add(beaconBase);
+  const beaconPole = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.014, 0.22, 12), steelDarkMat);
+  beaconPole.position.y = 0.135;
+  beaconStand.add(beaconPole);
+  const beaconCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.046, 0.028, 16), new THREE.MeshStandardMaterial({ color: 0xf5c662, roughness: 0.35, metalness: 0.45 }));
+  beaconCollar.position.y = 0.252;
+  beaconStand.add(beaconCollar);
+  const redBeaconMat = new THREE.MeshStandardMaterial({
+    color: 0xff3b30,
+    emissive: 0xff1e26,
+    emissiveIntensity: 0.18,
+    roughness: 0.18,
+    metalness: 0.1,
+    transparent: true,
+    opacity: 0.92
+  });
+  const beaconDome = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.040, 0.088, 18), redBeaconMat);
+  beaconDome.position.y = 0.31;
+  beaconStand.add(beaconDome);
+  const beaconCap = new THREE.Mesh(new THREE.SphereGeometry(0.036, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), redBeaconMat);
+  beaconCap.position.y = 0.354;
+  beaconStand.add(beaconCap);
+  benchGroup.add(beaconStand);
+
+  // Trackside HZ-12 Waterproof Cable Terminal Box (hollowed cavity, 4 mounting ears,
+  // 2 barrel hinges, front lock cylinder, waffle-ribbed lid, dual Wago strips,
+  // vertical grounding busbar & green twin-resistor/dual-diode rectifier PCB)
   const cableBoxGroup = new THREE.Group();
-  cableBoxGroup.name = 'XB_Cable_Box';
+  cableBoxGroup.name = 'HZ12_Cable_Box';
   cableBoxGroup.position.set(0.76, 0.804, 0.46);
   benchGroup.add(cableBoxGroup);
 
-  const cbBodyMat = new THREE.MeshStandardMaterial({ color: 0x353c48, roughness: 0.52, metalness: 0.6 });
-  const cbBase = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.15, 0.22), cbBodyMat);
-  cbBase.position.y = 0.075;
-  cbBase.castShadow = true;
-  cableBoxGroup.add(cbBase);
+  const hzW = 0.32;
+  const hzD = 0.28;
+  const hzH = 0.155;
+  const hzT = 0.018;
+  const cbBodyMat = new THREE.MeshStandardMaterial({ color: 0x282e37, roughness: 0.48, metalness: 0.32 });
+  const cbRubberMat = new THREE.MeshStandardMaterial({ color: 0x111317, roughness: 0.72, metalness: 0.15 });
+  const cbSilverMat = new THREE.MeshStandardMaterial({ color: 0xd4dce6, roughness: 0.22, metalness: 0.88 });
+  const cbWagoMat = new THREE.MeshStandardMaterial({ color: 0x9ea7b3, roughness: 0.44, metalness: 0.08 });
+  const cbSlotMat = new THREE.MeshStandardMaterial({ color: 0x2c333d, roughness: 0.65 });
 
-  const cbInner = new THREE.Mesh(
-    new THREE.BoxGeometry(0.24, 0.02, 0.18),
-    new THREE.MeshStandardMaterial({ color: 0x202733, roughness: 0.7 })
-  );
-  cbInner.position.y = 0.145;
-  cableBoxGroup.add(cbInner);
+  // Hollowed body: floor + 4 cast walls
+  const cbFloor = new THREE.Mesh(new THREE.BoxGeometry(hzW, 0.022, hzD), cbBodyMat);
+  cbFloor.position.y = 0.011;
+  cbFloor.castShadow = true;
+  cbFloor.receiveShadow = true;
+  cableBoxGroup.add(cbFloor);
 
-  const cbBrassMat = new THREE.MeshStandardMaterial({ color: 0xe3b64c, roughness: 0.25, metalness: 0.88 });
-  const cbInsulMat = new THREE.MeshStandardMaterial({ color: 0xd9e0e8, roughness: 0.45 });
-  for (let i = 0; i < 6; i++) {
-    const tx = -0.09 + i * 0.036;
-    const block = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.026, 0.09), cbInsulMat);
-    block.position.set(tx, 0.16, 0);
-    cableBoxGroup.add(block);
-    [-0.026, 0.026].forEach((tz) => {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.032, 10), cbBrassMat);
-      post.position.set(tx, 0.172, tz);
-      cableBoxGroup.add(post);
+  const cbFrontWall = new THREE.Mesh(new THREE.BoxGeometry(hzW, hzH, hzT), cbBodyMat);
+  cbFrontWall.position.set(0, hzH / 2, hzD / 2 - hzT / 2);
+  cbFrontWall.castShadow = true;
+  cableBoxGroup.add(cbFrontWall);
+
+  const cbBackWall = new THREE.Mesh(new THREE.BoxGeometry(hzW, hzH, hzT), cbBodyMat);
+  cbBackWall.position.set(0, hzH / 2, -hzD / 2 + hzT / 2);
+  cbBackWall.castShadow = true;
+  cableBoxGroup.add(cbBackWall);
+
+  const cbLeftWall = new THREE.Mesh(new THREE.BoxGeometry(hzT, hzH, hzD - hzT * 2), cbBodyMat);
+  cbLeftWall.position.set(-hzW / 2 + hzT / 2, hzH / 2, 0);
+  cbLeftWall.castShadow = true;
+  cableBoxGroup.add(cbLeftWall);
+
+  const cbRightWall = new THREE.Mesh(new THREE.BoxGeometry(hzT, hzH, hzD - hzT * 2), cbBodyMat);
+  cbRightWall.position.set(hzW / 2 - hzT / 2, hzH / 2, 0);
+  cbRightWall.castShadow = true;
+  cableBoxGroup.add(cbRightWall);
+
+  // Subtle floor cable knockout rings
+  [-0.075, 0.065].forEach((kx) => {
+    [-0.055, 0.055].forEach((kz) => {
+      const knock = new THREE.Mesh(new THREE.TorusGeometry(0.028, 0.003, 6, 16), cbSlotMat);
+      knock.rotation.x = Math.PI / 2;
+      knock.position.set(kx, 0.024, kz);
+      cableBoxGroup.add(knock);
     });
+  });
+
+  // 4 external bolted mounting ears
+  [
+    [0, hzD / 2 + 0.026, 0.11, 0.052],
+    [0, -hzD / 2 - 0.026, 0.11, 0.052],
+    [-hzW / 2 - 0.024, 0.03, 0.048, 0.075],
+    [hzW / 2 + 0.024, 0.03, 0.048, 0.075]
+  ].forEach(([ex, ez, ew, ed]) => {
+    const ear = new THREE.Mesh(new THREE.BoxGeometry(ew, 0.026, ed), cbBodyMat);
+    ear.position.set(ex, 0.013, ez);
+    cableBoxGroup.add(ear);
+    const eBolt = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.032, 6), cbSilverMat);
+    eBolt.position.set(ex, 0.022, ez);
+    cableBoxGroup.add(eBolt);
+  });
+
+  // 2 heavy rear hinge barrels
+  [-0.088, 0.088].forEach((hx) => {
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.052, 14), cbBodyMat);
+    barrel.rotation.z = Math.PI / 2;
+    barrel.position.set(hx, hzH, -hzD / 2 - 0.014);
+    cableBoxGroup.add(barrel);
+    const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.062, 10), cbSilverMat);
+    pin.rotation.z = Math.PI / 2;
+    pin.position.set(hx, hzH, -hzD / 2 - 0.014);
+    cableBoxGroup.add(pin);
+  });
+
+  // Front-center vertical cylindrical lock barrel with black waterproof cap & key pinhole
+  const lockBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.024, 0.095, 16), cbBodyMat);
+  lockBarrel.position.set(0, 0.095, hzD / 2 + 0.018);
+  cableBoxGroup.add(lockBarrel);
+  const lockCap = new THREE.Mesh(new THREE.CylinderGeometry(0.023, 0.023, 0.026, 16), cbRubberMat);
+  lockCap.position.set(0, 0.148, hzD / 2 + 0.018);
+  cableBoxGroup.add(lockCap);
+  const keyHole = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.012, 10), new THREE.MeshStandardMaterial({ color: 0xd4a442, metalness: 0.85, roughness: 0.25 }));
+  keyHole.rotation.x = Math.PI / 2;
+  keyHole.position.set(0, 0.125, hzD / 2 + 0.040);
+  cableBoxGroup.add(keyHole);
+
+  // Vertical silver grounding/shielding busbar on inner left wall with 6 stainless screws
+  const groundBar = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.014, 0.19), cbSilverMat);
+  groundBar.position.set(-hzW / 2 + hzT + 0.014, 0.048, 0);
+  cableBoxGroup.add(groundBar);
+  for (let i = 0; i < 6; i++) {
+    const gScrew = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.012, 8), new THREE.MeshStandardMaterial({ color: 0xf1f5f9, metalness: 0.9, roughness: 0.18 }));
+    gScrew.position.set(-hzW / 2 + hzT + 0.014, 0.058, -0.075 + i * 0.03);
+    cableBoxGroup.add(gScrew);
   }
 
-  // Hinged cable box lid
-  const cableBoxLidPivot = new THREE.Group();
-  cableBoxLidPivot.position.set(0, 0.155, -0.11);
-  cableBoxGroup.add(cableBoxLidPivot);
-  const cbLid = new THREE.Mesh(new THREE.BoxGeometry(0.295, 0.022, 0.235), new THREE.MeshStandardMaterial({ color: 0x475161, roughness: 0.42, metalness: 0.68 }));
-  cbLid.position.set(0, 0.011, 0.11);
-  cbLid.castShadow = true;
-  cableBoxLidPivot.add(cbLid);
+  // Two parallel grey Wago-style DIN-rail multi-way push-in terminal strips (1-12 & 13-24)
+  const wagoRows = [
+    { z: -0.068, startNum: 1 },
+    { z: 0.016, startNum: 13 }
+  ];
+  wagoRows.forEach(({ z, startNum }) => {
+    const stripBody = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.046, 0.038), cbWagoMat);
+    stripBody.position.set(-0.008, 0.046, z);
+    cableBoxGroup.add(stripBody);
+    // End clamps
+    [-0.095, 0.079].forEach((cx) => {
+      const clamp = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.054, 0.042), cbSlotMat);
+      clamp.position.set(cx, 0.050, z);
+      cableBoxGroup.add(clamp);
+    });
+    // Spring-clamp slot array
+    for (let i = 0; i < 12; i++) {
+      const sx = -0.082 + i * 0.0135;
+      [-0.011, 0.011].forEach((szOff) => {
+        const slot = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.010, 0.009), cbSlotMat);
+        slot.position.set(sx, 0.068, z + szOff);
+        cableBoxGroup.add(slot);
+      });
+    }
+    // White numbered label strip down center
+    const numStrip = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.162, 0.014),
+      new THREE.MeshBasicMaterial({ map: createWagoStripLabelTexture(startNum) })
+    );
+    numStrip.rotation.x = -Math.PI / 2;
+    numStrip.position.set(-0.008, 0.070, z);
+    cableBoxGroup.add(numStrip);
+  });
 
-  // Connecting armored cable conduit between XB cable box and ZDJ9 housing
+  // Green PCB outdoor rectifier/resistor board inside front bay
+  const pcbGroup = new THREE.Group();
+  pcbGroup.position.set(0.01, 0.036, 0.082);
+  cableBoxGroup.add(pcbGroup);
+  const pcbBoard = new THREE.Mesh(
+    new THREE.BoxGeometry(0.155, 0.006, 0.062),
+    new THREE.MeshStandardMaterial({ color: 0x1f8a4c, roughness: 0.42, metalness: 0.12 })
+  );
+  pcbGroup.add(pcbBoard);
+  // 2 parallel dark-green enamel cylindrical power resistors held by silver metal clips
+  const resistorMat = new THREE.MeshStandardMaterial({ color: 0x2c5c2e, roughness: 0.28, metalness: 0.16 });
+  [-0.014, 0.014].forEach((rz) => {
+    const res = new THREE.Mesh(new THREE.CylinderGeometry(0.0115, 0.0115, 0.088, 14), resistorMat);
+    res.rotation.z = Math.PI / 2;
+    res.position.set(0.004, 0.016, rz);
+    pcbGroup.add(res);
+    [-0.026, 0.032].forEach((cx) => {
+      const clip = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.024, 0.024), cbSilverMat);
+      clip.position.set(cx, 0.012, rz);
+      pcbGroup.add(clip);
+    });
+  });
+  // 2 black axial rectifier diodes with silver cathode bands
+  const diodeBodyMat = new THREE.MeshStandardMaterial({ color: 0x181b20, roughness: 0.36 });
+  [-0.014, 0.014].forEach((dz) => {
+    const diode = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.018, 10), diodeBodyMat);
+    diode.rotation.z = Math.PI / 2;
+    diode.position.set(-0.056, 0.010, dz);
+    pcbGroup.add(diode);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.0058, 0.0058, 0.0035, 10), cbSilverMat);
+    band.rotation.z = Math.PI / 2;
+    band.position.set(-0.050, 0.010, dz);
+    pcbGroup.add(band);
+  });
+  // Small grey 2-pin push-in plug at opposite corner
+  const plug2 = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.018, 0.022), cbWagoMat);
+  plug2.position.set(0.062, 0.012, 0.012);
+  pcbGroup.add(plug2);
+
+  // Hinged stepped raised-bevel lid with embossed "HZ-12" top & 3x3 waffle ribs inside
+  const cableBoxLidPivot = new THREE.Group();
+  cableBoxLidPivot.position.set(0, hzH, -hzD / 2);
+  cableBoxGroup.add(cableBoxLidPivot);
+
+  const cbLidOuter = new THREE.Mesh(new THREE.BoxGeometry(hzW + 0.016, 0.018, hzD + 0.016), cbBodyMat);
+  cbLidOuter.position.set(0, 0.009, hzD / 2);
+  cbLidOuter.castShadow = true;
+  cableBoxLidPivot.add(cbLidOuter);
+
+  const hz12TopMat = new THREE.MeshStandardMaterial({
+    map: createHz12LidTexture(),
+    roughness: 0.44,
+    metalness: 0.28
+  });
+  const cbLidDome = new THREE.Mesh(
+    new THREE.BoxGeometry(hzW - 0.048, 0.022, hzD - 0.048),
+    [cbBodyMat, cbBodyMat, hz12TopMat, cbBodyMat, cbBodyMat, cbBodyMat]
+  );
+  cbLidDome.position.set(0, 0.028, hzD / 2);
+  cbLidDome.castShadow = true;
+  cableBoxLidPivot.add(cbLidDome);
+
+  // Perimeter black waterproof rubber gasket on underside
+  const gasketGeo = new THREE.BoxGeometry(hzW - 0.012, 0.007, 0.012);
+  [hzD / 2 - hzD / 2 + 0.012, hzD / 2 + hzD / 2 - 0.012].forEach((gz) => {
+    const gMesh = new THREE.Mesh(gasketGeo, cbRubberMat);
+    gMesh.position.set(0, -0.002, gz);
+    cableBoxLidPivot.add(gMesh);
+  });
+  [-hzW / 2 + 0.012, hzW / 2 - 0.012].forEach((gx) => {
+    const gSide = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.007, hzD - 0.024), cbRubberMat);
+    gSide.position.set(gx, -0.002, hzD / 2);
+    cableBoxLidPivot.add(gSide);
+  });
+
+  // 3x3 waffle reinforcing rib grid on underside of lid
+  [-0.055, 0.055].forEach((rx) => {
+    const ribZ = new THREE.Mesh(new THREE.BoxGeometry(0.007, 0.012, hzD - 0.045), cbSlotMat);
+    ribZ.position.set(rx, -0.004, hzD / 2);
+    cableBoxLidPivot.add(ribZ);
+  });
+  [hzD / 2 - 0.048, hzD / 2 + 0.048].forEach((rz) => {
+    const ribX = new THREE.Mesh(new THREE.BoxGeometry(hzW - 0.045, 0.012, 0.007), cbSlotMat);
+    ribX.position.set(0, -0.004, rz);
+    cableBoxLidPivot.add(ribX);
+  });
+
+  // Connecting armored flexible conduit (蛇管) between HZ-12 cable box and ZDJ9 housing
   const cbConduit = new THREE.Mesh(
     new THREE.CylinderGeometry(0.018, 0.018, 0.62, 12),
     new THREE.MeshStandardMaterial({ color: 0x161a22, roughness: 0.78 })
@@ -427,6 +722,7 @@ export function createBenchScene(scene) {
   let cableBoxTargetOpen = 0.0;
   let cableBoxCurOpen = 0.0;
   let boltHighlightTimer = 0.0;
+  let safetyBeaconActive = false;
 
   zdj9.syncMechanicalCycle(0.0, false, 1, 0);
 
@@ -445,6 +741,10 @@ export function createBenchScene(scene) {
   };
 
   const isCableBoxOpen = () => cableBoxTargetOpen > 0.5;
+
+  const setSafetyBeaconActive = (active) => {
+    safetyBeaconActive = Boolean(active);
+  };
 
   const setGaugeBlock = (mode = 'none') => {
     if (mode === '2mm') {
@@ -470,21 +770,28 @@ export function createBenchScene(scene) {
     const diagTps = zdj9.getTestPointWorldAnchors();
     const gapAnchor = diagTps.find((t) => t.id === 'BP_GAP_CHECK')?.worldPos || new THREE.Vector3();
     return [
-      { id: 'CABLE_BOX_XB', label: '轨旁电缆盒(XB)', toolHint: 'meter_287c', worldPos: readPos(anchorCableBox) },
+      { id: 'CABLE_BOX_XB', label: 'HZ-12 电缆终端盒', toolHint: 'meter_287c', worldPos: readPos(anchorCableBox) },
       { id: 'BOLT_MOUNT_FOOT', label: '转辙机安装螺栓', toolHint: 'hammer', worldPos: zdj9.getMaintenanceLocalAnchor('BOLT_MOUNT_FOOT') },
       { id: 'BOLT_HANGING_IRON', label: '钢枕吊铁螺栓', toolHint: 'hammer', worldPos: readPos(anchorHangingBolt) },
-      { id: 'RAIL_FIT_CHECK', label: '尖轨密贴长度', toolHint: 'feeler', worldPos: readPos(anchorRailFit) },
-      { id: 'BP_GAP_CHECK', label: '表示缺口检查点', toolHint: 'feeler', worldPos: gapAnchor },
-      { id: 'GAUGE_24_POINT', label: '2/4mm 扳动试验', toolHint: 'gauge_24', worldPos: readPos(anchorGauge24) },
-      { id: 'HAND_CRANK_PORT', label: '手摇把插孔', toolHint: 'crank', worldPos: zdj9.getMaintenanceLocalAnchor('HAND_CRANK_PORT') }
+      { id: 'RAIL_FIT_CHECK', label: '开程与密贴长度[0/0.5级]', toolHint: 'feeler', worldPos: readPos(anchorRailFit) },
+      { id: 'BP_GAP_CHECK', label: '表示缺口[第4级]', toolHint: 'feeler', worldPos: gapAnchor },
+      { id: 'GAUGE_24_POINT', label: '2/4mm 安全试验[第1级]', toolHint: 'gauge_24', worldPos: readPos(anchorGauge24) },
+      { id: 'HAND_CRANK_PORT', label: '手摇把插孔[第2级反弹]', toolHint: 'crank', worldPos: zdj9.getMaintenanceLocalAnchor('HAND_CRANK_PORT') }
     ];
   };
 
   const update = (elapsed, dt) => {
     sensorLedMat.emissiveIntensity = 1.2 + Math.sin(elapsed * 3.6) * 0.7;
 
+    if (safetyBeaconActive) {
+      const pulse = Math.sin(elapsed * Math.PI * 8.0) > 0 ? 3.2 : 0.45;
+      redBeaconMat.emissiveIntensity = pulse;
+    } else {
+      redBeaconMat.emissiveIntensity = 0.16;
+    }
+
     cableBoxCurOpen += (cableBoxTargetOpen - cableBoxCurOpen) * Math.min(1, dt * 6.5);
-    cableBoxLidPivot.rotation.x = -1.85 * cableBoxCurOpen;
+    cableBoxLidPivot.rotation.x = -1.92 * cableBoxCurOpen;
 
     if (boltHighlightTimer > 0) {
       boltHighlightTimer = Math.max(0, boltHighlightTimer - dt);
@@ -523,6 +830,7 @@ export function createBenchScene(scene) {
     getSignalAspect: () => signalAspect,
     setCableBoxOpen,
     isCableBoxOpen,
+    setSafetyBeaconActive,
     setGaugeBlock,
     pulseHangingBolts,
     getMaintenanceAnchors,

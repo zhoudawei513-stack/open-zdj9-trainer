@@ -1,7 +1,8 @@
-import { MAINTENANCE_STEPS } from '../data/maintenanceData.js';
+import { ADJUSTMENT_PRIORITY_LADDER, MAINTENANCE_STEPS, RADIO_PROTOCOL_SCRIPTS } from '../data/maintenanceData.js';
 
 /**
- * Routine Maintenance Mode left control cockpit + bottom 6-step job card.
+ * Routine Maintenance Mode left control cockpit + bottom 6-step job card
+ * with 7-level adjustment priority ladder & radio call-and-response cue.
  */
 export function createMaintenanceUI(leftSlot, bottomSlot, scenarios, callbacks = {}) {
   const left = document.createElement('div');
@@ -16,9 +17,10 @@ export function createMaintenanceUI(leftSlot, bottomSlot, scenarios, callbacks =
     <div class="trn-section">
       <div class="trn-kicker">SAFETY & POWER CUTOFF</div>
       <div class="trn-safety-row">
-        <button type="button" id="mnt-btn-safety" class="trn-btn trn-btn-safety">☐ 安全确认</button>
+        <button type="button" id="mnt-btn-safety" class="trn-btn trn-btn-safety">☐ 联控与安全确认</button>
         <button type="button" id="mnt-btn-power" class="trn-btn trn-btn-power is-live">⚡ 带电运行</button>
       </div>
+      <div id="mnt-radio-tip" class="mnt-radio-tip">${RADIO_PROTOCOL_SCRIPTS.arrival}</div>
       <div id="mnt-redline-banner" class="trn-redline-banner" hidden></div>
     </div>
 
@@ -60,9 +62,10 @@ export function createMaintenanceUI(leftSlot, bottomSlot, scenarios, callbacks =
         <button type="button" class="trn-mini-btn" id="mnt-btn-machine-lid">开/关机盖</button>
         <button type="button" class="trn-mini-btn" id="mnt-btn-labels">引线标注</button>
       </div>
-      <div class="trn-grid-4">
+      <div class="trn-grid-5">
         <button type="button" class="trn-mini-btn" data-mnt-cam="overview">总览</button>
         <button type="button" class="trn-mini-btn" data-mnt-cam="cable_box">电缆盒</button>
+        <button type="button" class="trn-mini-btn" data-mnt-cam="linkage">四杆</button>
         <button type="button" class="trn-mini-btn" data-mnt-cam="bolts">螺栓</button>
         <button type="button" class="trn-mini-btn" data-mnt-cam="crank">手摇孔</button>
       </div>
@@ -74,18 +77,20 @@ export function createMaintenanceUI(leftSlot, bottomSlot, scenarios, callbacks =
   `;
   leftSlot.appendChild(left);
 
-  // Bottom 6-step job card
+  // Bottom 6-step job card + 7-level adjustment priority strip
   const bottom = document.createElement('div');
   bottom.className = 'mnt-jobcard';
   bottom.innerHTML = `
     <div class="mnt-jobcard-head">
-      <div class="trn-chart-title">日常检修标准作业卡（6 大工序 · 内锁闭 ZDJ9）</div>
+      <div class="trn-chart-title">日常检修标准作业卡（双周检 6 工序 · 内锁闭 ZDJ9）</div>
       <div class="mnt-progress-wrap">
         <span class="mnt-pct" id="mnt-pct">0%</span>
         <div class="mnt-bar"><div class="mnt-bar-fill" id="mnt-bar-fill" style="width:0%"></div></div>
       </div>
     </div>
+    <div class="mnt-priority-strip" id="mnt-priority-strip" aria-label="道岔调整优先级"></div>
     <div class="mnt-step-grid" id="mnt-step-grid"></div>
+    <div class="mnt-care-note">养护提醒：注油点（锁闭铁/动作杆/推板套/滚轮/表示杆）· <strong>严禁对绝缘件与干摩擦腔注油</strong> · 接点防油污积尘防碳化短路</div>
   `;
   bottomSlot.appendChild(bottom);
 
@@ -93,6 +98,7 @@ export function createMaintenanceUI(leftSlot, bottomSlot, scenarios, callbacks =
   const desc = left.querySelector('#mnt-scenario-desc');
   const btnSafety = left.querySelector('#mnt-btn-safety');
   const btnPower = left.querySelector('#mnt-btn-power');
+  const radioTip = left.querySelector('#mnt-radio-tip');
   const redline = left.querySelector('#mnt-redline-banner');
   const gaugeStatus = left.querySelector('#mnt-gauge-status');
   const crankStatus = left.querySelector('#mnt-crank-status');
@@ -100,6 +106,7 @@ export function createMaintenanceUI(leftSlot, bottomSlot, scenarios, callbacks =
   const btnLabels = left.querySelector('#mnt-btn-labels');
   const pctEl = bottom.querySelector('#mnt-pct');
   const barFill = bottom.querySelector('#mnt-bar-fill');
+  const prioStrip = bottom.querySelector('#mnt-priority-strip');
   const stepGrid = bottom.querySelector('#mnt-step-grid');
 
   scenarios.forEach((s) => {
@@ -138,9 +145,23 @@ export function createMaintenanceUI(leftSlot, bottomSlot, scenarios, callbacks =
 
   left.querySelector('#mnt-btn-submit').addEventListener('click', () => callbacks.onSubmit?.());
 
-  const renderSteps = (stepStatus, pct) => {
+  const renderSteps = (stepStatus, pct, prioStatus = null) => {
     pctEl.textContent = `${pct}%`;
     barFill.style.width = `${pct}%`;
+    if (prioStrip) {
+      let nextMarked = false;
+      prioStrip.innerHTML = ADJUSTMENT_PRIORITY_LADDER.map((item, idx) => {
+        const done = Boolean(prioStatus && prioStatus[item.level]);
+        let cls = 'mnt-prio-pill';
+        if (done) cls += ' is-done';
+        else if (!nextMarked) {
+          cls += ' is-next';
+          nextMarked = true;
+        }
+        const arrow = idx < ADJUSTMENT_PRIORITY_LADDER.length - 1 ? '<span class="mnt-prio-arrow">→</span>' : '';
+        return `<span class="${cls}" title="${item.standard}｜${item.consequence}"><b>${item.badge}</b>${item.label}</span>${arrow}`;
+      }).join('');
+    }
     stepGrid.innerHTML = MAINTENANCE_STEPS.map((st, idx) => {
       const done = Boolean(stepStatus[st.key]);
       return `
@@ -166,10 +187,14 @@ export function createMaintenanceUI(leftSlot, bottomSlot, scenarios, callbacks =
       select.value = sc.id;
       desc.textContent = sc.description;
       redline.hidden = true;
+      if (radioTip) radioTip.textContent = RADIO_PROTOCOL_SCRIPTS.arrival;
     },
     setSafetyConfirmed: (ok) => {
       btnSafety.classList.toggle('is-confirmed', ok);
-      btnSafety.textContent = ok ? '☑ 安全已确认' : '☐ 安全确认';
+      btnSafety.textContent = ok ? '☑ 已联控·红闪灯防护' : '☐ 联控与安全确认';
+      if (radioTip) {
+        radioTip.textContent = ok ? `✓ 联控已生效，红闪灯防护已开启｜收尾提示：${RADIO_PROTOCOL_SCRIPTS.closeout}` : RADIO_PROTOCOL_SCRIPTS.arrival;
+      }
       if (ok) redline.hidden = true;
     },
     setPowerState: (isLive) => {
