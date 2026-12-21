@@ -30,7 +30,7 @@ export function createTestPointOverlay(layerEl, callbacks = {}) {
   layerEl.appendChild(probeCard);
 
   let showPartLabels = false;
-  let hotspotLabelsHidden = false;
+  let hotspotLabelsHidden = true;
   let activeTool = 'inspect';
   let activeScenario = null;
   let customModeHotspots = false;

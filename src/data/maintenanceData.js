@@ -67,7 +67,7 @@ export const ADJUSTMENT_PRIORITY_LADDER = [
     level: 'L4',
     badge: '4级',
     label: '表示缺口',
-    standard: 'C机 2±0.5 mm / D机 4±0.5 mm',
+    standard: 'C机 2±0.5 mm / D机 4±1.5 mm',
     negotiable: '严禁提前调整',
     consequence: '须在 0–2 级达标后调整；调后按“3来回→2/4mm→2来回”复核。'
   }
@@ -109,7 +109,7 @@ export const MAINTENANCE_SCENARIOS = [
       strokeStd: '70±3 mm',
       gapNormalMm: 4.0,
       gapReverseMm: 4.0,
-      gapStd: '4±0.5 mm',
+      gapStd: '4±1.5 mm',
       reboundDeg: 16,
       mm6: {
         status: 'normal',
@@ -214,7 +214,7 @@ export const MAINTENANCE_SCENARIOS = [
       strokeStd: '70±3 mm',
       gapNormalMm: 4.0,
       gapReverseMm: 4.0,
-      gapStd: '4±0.5 mm',
+      gapStd: '4±1.5 mm',
       reboundDeg: 18,
       mm6: {
         status: 'normal',
@@ -319,7 +319,7 @@ export const MAINTENANCE_SCENARIOS = [
       strokeStd: '70±3 mm',
       gapNormalMm: 4.0,
       gapReverseMm: 4.0,
-      gapStd: '4±0.5 mm',
+      gapStd: '4±1.5 mm',
       reboundDeg: 14,
       mm6: {
         status: 'normal',
@@ -436,7 +436,7 @@ export const MAINTENANCE_SCENARIOS = [
       strokeStd: '70±3 mm',
       gapNormalMm: 4.0,
       gapReverseMm: 4.0,
-      gapStd: '4±0.5 mm',
+      gapStd: '4±1.5 mm',
       reboundDeg: 28,
       mm6: {
         status: 'normal',

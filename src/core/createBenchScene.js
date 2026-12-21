@@ -24,8 +24,18 @@ export const CAMERA_PRESETS = {
   },
   gap_closeup: {
     label: '缺口特写',
-    pos: [-0.90, 1.24, 0.92],
-    target: [-0.36, 0.93, 0.52]
+    pos: [-0.14, 1.48, 0.635],
+    target: [-0.34, 0.96, 0.635]
+  },
+  gap_c_macro: {
+    label: '一牵缺口微距',
+    pos: [-0.14, 1.48, 0.635],
+    target: [-0.34, 0.96, 0.635]
+  },
+  gap_d_macro: {
+    label: '二牵缺口微距',
+    pos: [-0.14, 1.48, -0.565],
+    target: [-0.34, 0.96, -0.565]
   },
   exploded: {
     label: '爆炸全景',
@@ -1027,33 +1037,101 @@ export function createBenchScene(scene) {
 
   // Direct 3D clickable hitboxes (work even when floating hotspot labels are hidden!)
   const maintPickMeshes = [];
-  const tagGroupForPick = (grp, pointId) => {
+  const maintPickMeta = new Map();
+  const registerMeta = (pointId, label, pos, size) => {
+    maintPickMeta.set(pointId, { pointId, label, pos: [...pos], size: [...size] });
+  };
+  const tagGroupForPick = (grp, pointId, label, metaPos, metaSize) => {
     grp.traverse((child) => {
       if (child.isMesh) {
         child.userData.maintPointId = pointId;
         maintPickMeshes.push(child);
       }
     });
+    registerMeta(pointId, label, metaPos, metaSize);
   };
-  tagGroupForPick(cCableBox.group, 'CABLE_BOX_XB');
-  tagGroupForPick(dCableBox.group, 'D_CABLE_BOX_XB');
+  tagGroupForPick(cCableBox.group, 'CABLE_BOX_XB', 'C机 HZ-12 电缆盒', [1.22, 0.90, 0.52], [0.38, 0.22, 0.34]);
+  tagGroupForPick(dCableBox.group, 'D_CABLE_BOX_XB', 'D机 HZ-12 电缆盒', [-1.38, 0.90, 0.52], [0.38, 0.22, 0.34]);
+  tagGroupForPick(forceRigGroup, 'FORCE_TEST_POINT', '摩擦力测力点 (FY-15K)', [-0.56, 1.00, -0.045], [0.22, 0.16, 0.20]);
   hangingBoltMeshes.forEach((m) => {
     m.userData.maintPointId = 'BOLT_HANGING_IRON';
     maintPickMeshes.push(m);
   });
+  registerMeta('BOLT_HANGING_IRON', '钢枕吊铁螺栓', [0.27, 0.87, -0.02], [0.22, 0.10, 0.16]);
+
   const invisMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.0, depthWrite: false });
-  const addHitBox = (size, pos, pointId) => {
+  const addHitBox = (size, pos, pointId, label, recordAsPrimary = true) => {
     const hb = new THREE.Mesh(new THREE.BoxGeometry(...size), invisMat);
     hb.position.set(...pos);
     hb.userData.maintPointId = pointId;
     benchGroup.add(hb);
     maintPickMeshes.push(hb);
+    if (recordAsPrimary || !maintPickMeta.has(pointId)) {
+      registerMeta(pointId, label, pos, size);
+    }
   };
-  addHitBox([0.28, 0.14, 0.34], [C_X + 0.08, 0.98, -0.58], 'STROKE_C_POINT');
-  addHitBox([0.28, 0.14, 0.34], [D_X + 0.08, 0.98, -0.58], 'STROKE_D_POINT');
-  addHitBox([0.32, 0.12, 0.18], [0.98, 0.98, -0.06], 'RAIL_FIT_CHECK');
-  addHitBox([0.52, 0.24, 0.68], [D_X, 0.98, 0.48], 'D_MACHINE_CHECK');
-  addHitBox([0.22, 0.16, 0.22], [C_X + 0.24, 0.92, 0.20], 'BOLT_MOUNT_FOOT');
+  // Hanging iron bolt generous clamp hitboxes
+  addHitBox([0.20, 0.10, 0.16], [C_X - 0.25, 0.87, -0.02], 'BOLT_HANGING_IRON', '钢枕吊铁螺栓', false);
+  addHitBox([0.20, 0.10, 0.16], [C_X + 0.25, 0.87, -0.02], 'BOLT_HANGING_IRON', '钢枕吊铁螺栓', false);
+  // All 4 C-machine corner mounting bolts
+  addHitBox([0.16, 0.14, 0.16], [C_X + 0.30, 0.88, 0.50 - 0.25], 'BOLT_MOUNT_FOOT', '转辙机安装螺栓', true);
+  addHitBox([0.16, 0.14, 0.16], [C_X - 0.30, 0.88, 0.50 - 0.25], 'BOLT_MOUNT_FOOT', '转辙机安装螺栓', false);
+  addHitBox([0.16, 0.14, 0.16], [C_X + 0.30, 0.88, 0.50 + 0.25], 'BOLT_MOUNT_FOOT', '转辙机安装螺栓', false);
+  addHitBox([0.16, 0.14, 0.16], [C_X - 0.30, 0.88, 0.50 + 0.25], 'BOLT_MOUNT_FOOT', '转辙机安装螺栓', false);
+  // Opening stroke & close-fit zones
+  addHitBox([0.28, 0.14, 0.34], [C_X + 0.08, 0.98, -0.58], 'STROKE_C_POINT', '一牵开程 (C机 160±3mm)');
+  addHitBox([0.28, 0.14, 0.34], [D_X + 0.08, 0.98, -0.58], 'STROKE_D_POINT', '二牵开程 (D机 70±3mm)');
+  addHitBox([0.28, 0.14, 0.18], [1.02, 0.98, -0.06], 'RAIL_FIT_CHECK', '密贴长度与开程检查区');
+  // 2/4/6mm safety hammer test zones & FY-15K force test zone
+  addHitBox([0.18, 0.15, 0.16], [0.78, 1.01, -0.045], 'GAUGE_24_POINT', '2/4mm 安全试验区 (C机)');
+  addHitBox([0.14, 0.15, 0.16], [-0.43, 1.01, -0.045], 'GAUGE_24_POINT', '6mm 安全试验区 (D机)', false);
+  addHitBox([0.18, 0.16, 0.16], [-0.61, 1.01, -0.045], 'FORCE_TEST_POINT', '摩擦力测力点 (FY-15K)');
+  // Hand crank port
+  addHitBox([0.22, 0.18, 0.22], [C_X - 0.205, 1.03, 0.90], 'HAND_CRANK_PORT', '手摇把插孔 (第2级反弹)');
+  // C-machine & D-machine Indication Gap windows (left half of each twin, non-overlapping!)
+  addHitBox([0.20, 0.24, 0.56], [C_X + 0.105, 1.00, 0.42], 'BP_GAP_CHECK', 'C机表示缺口 (2±0.5mm · 无挤脱器)');
+  addHitBox([0.20, 0.24, 0.56], [D_X + 0.105, 1.00, 0.42], 'GAP_D_CHECK', 'D机表示缺口 (4±1.5mm · 含挤脱器)');
+  // D-machine main body / 28kN trailing protector right half
+  addHitBox([0.30, 0.24, 0.68], [D_X - 0.14, 1.00, 0.48], 'D_MACHINE_CHECK', 'D机二牵主体 (含28kN挤脱器)');
+
+  // 3D luminous hover highlight box (visible when hovering physical parts with labels hidden)
+  const hoverOutlineGroup = new THREE.Group();
+  hoverOutlineGroup.visible = false;
+  const hoverFillMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(1, 1, 1),
+    new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.18, depthWrite: false })
+  );
+  const hoverEdgeMesh = new THREE.LineSegments(
+    new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)),
+    new THREE.LineBasicMaterial({ color: 0xf5c662, transparent: true, opacity: 0.92 })
+  );
+  hoverOutlineGroup.add(hoverFillMesh);
+  hoverOutlineGroup.add(hoverEdgeMesh);
+  benchGroup.add(hoverOutlineGroup);
+
+  const setHoverHighlight = (pointId) => {
+    const meta = pointId ? maintPickMeta.get(pointId) : null;
+    if (!meta) {
+      hoverOutlineGroup.visible = false;
+      return null;
+    }
+    hoverOutlineGroup.visible = true;
+    hoverOutlineGroup.position.set(...meta.pos);
+    hoverOutlineGroup.scale.set(meta.size[0] + 0.02, meta.size[1] + 0.02, meta.size[2] + 0.02);
+    return meta;
+  };
+
+  const getMaintPointWorldPos = (pointId) => {
+    const meta = maintPickMeta.get(pointId);
+    if (!meta) return null;
+    const v = new THREE.Vector3(...meta.pos);
+    benchGroup.localToWorld(v);
+    return v;
+  };
+
+  const anchorGapD = new THREE.Object3D();
+  anchorGapD.position.set(D_X + 0.105, 0.99, 0.24);
+  benchGroup.add(anchorGapD);
 
   const anchorForcePoint = new THREE.Object3D();
   anchorForcePoint.position.set(-0.56, 1.06, -0.05);
@@ -1137,7 +1215,9 @@ export function createBenchScene(scene) {
   const setGapGaugeVisible = (visible, machine = 'C') => {
     gapGaugeActive = Boolean(visible);
     gapGaugeGroup.visible = gapGaugeActive;
-    gapGaugeGroup.position.set((machine === 'D' ? D_X : C_X) + 0.105, 1.11, 0.13);
+    const mx = machine === 'D' ? D_X : C_X;
+    gapGaugeGroup.position.set(mx + 0.135, 1.068, 0.34);
+    gapGaugeGroup.rotation.set(0.24, 1.32, -0.46);
   };
 
   const setSteelRulerState = ({ visible = false, machine = 'C' } = {}) => {
@@ -1169,7 +1249,8 @@ export function createBenchScene(scene) {
       { id: 'RAIL_FIT_CHECK', label: '开程与密贴长度[0/0.5级]', toolHint: 'feeler', worldPos: readPos(anchorRailFit) },
       { id: 'STROKE_C_POINT', label: '一牵开程[直尺160mm]', toolHint: 'ruler', worldPos: readPos(anchorStrokeC) },
       { id: 'STROKE_D_POINT', label: '二牵开程[直尺70mm]', toolHint: 'ruler', worldPos: readPos(anchorStrokeD) },
-      { id: 'BP_GAP_CHECK', label: '表示缺口[第4级]', toolHint: 'feeler', worldPos: gapAnchor },
+      { id: 'BP_GAP_CHECK', label: 'C机表示缺口[2±0.5mm]', toolHint: 'feeler', worldPos: gapAnchor },
+      { id: 'GAP_D_CHECK', label: 'D机表示缺口[4±1.5mm]', toolHint: 'feeler', worldPos: readPos(anchorGapD) },
       { id: 'GAUGE_24_POINT', label: '2/4mm 安全试验[第1级]', toolHint: 'gauge_24', worldPos: readPos(anchorGauge24) },
       { id: 'HAND_CRANK_PORT', label: '手摇把插孔[第2级反弹]', toolHint: 'crank', worldPos: zdj9.getMaintenanceLocalAnchor('HAND_CRANK_PORT') },
       { id: 'D_MACHINE_CHECK', label: 'D机二牵[含挤脱器]', toolHint: 'feeler', worldPos: readPos(anchorDMachine) },
@@ -1224,7 +1305,7 @@ export function createBenchScene(scene) {
     }
 
     if (gapGaugeActive) {
-      gapGaugeGroup.position.y = 1.105 + Math.sin(elapsed * 3.0) * 0.008;
+      gapGaugeGroup.position.y = 1.068 + Math.sin(elapsed * 3.0) * 0.005;
     }
 
     zdj9.update(dt, elapsed);
@@ -1250,6 +1331,8 @@ export function createBenchScene(scene) {
     setSteelRulerState,
     setForceRigState,
     maintPickMeshes,
+    setHoverHighlight,
+    getMaintPointWorldPos,
     pulseHangingBolts,
     getMaintenanceAnchors,
     update

@@ -65,9 +65,12 @@ export function createMaintenanceUI(leftSlot, bottomSlot, scenarios, callbacks =
         <button type="button" class="trn-mini-btn" id="mnt-btn-machine-lid">开/关机盖</button>
         <button type="button" class="trn-mini-btn" id="mnt-btn-labels">引线标注</button>
       </div>
-      <button type="button" class="trn-mini-btn trn-btn-block" id="mnt-btn-hide-hints">🙈 隐藏提示名（真实盲测）</button>
+      <button type="button" class="trn-mini-btn trn-btn-block" id="mnt-btn-hide-hints">🏷 显示词条（3D浮标）</button>
+      <button type="button" class="trn-mini-btn trn-btn-block" id="mnt-btn-blind-card" style="margin-top:4px">🎯 盲操考核（模糊步骤卡）</button>
       <div class="mnt-cam-grid-6">
         <button type="button" class="trn-mini-btn" data-mnt-cam="overview">总览</button>
+        <button type="button" class="trn-mini-btn" data-mnt-cam="gap_c_macro">C缺口</button>
+        <button type="button" class="trn-mini-btn" data-mnt-cam="gap_d_macro">D缺口</button>
         <button type="button" class="trn-mini-btn" data-mnt-cam="cable_box">C盒</button>
         <button type="button" class="trn-mini-btn" data-mnt-cam="d_cable_box">D盒</button>
         <button type="button" class="trn-mini-btn" data-mnt-cam="linkage">四杆</button>
@@ -113,6 +116,7 @@ export function createMaintenanceUI(leftSlot, bottomSlot, scenarios, callbacks =
   const btnCableLid = left.querySelector('#mnt-btn-cable-lid');
   const btnLabels = left.querySelector('#mnt-btn-labels');
   const btnHideHints = left.querySelector('#mnt-btn-hide-hints');
+  const btnBlindCard = left.querySelector('#mnt-btn-blind-card');
   const pctEl = bottom.querySelector('#mnt-pct');
   const barFill = bottom.querySelector('#mnt-bar-fill');
   const prioStrip = bottom.querySelector('#mnt-priority-strip');
@@ -149,6 +153,7 @@ export function createMaintenanceUI(leftSlot, bottomSlot, scenarios, callbacks =
   left.querySelector('#mnt-btn-machine-lid').addEventListener('click', () => callbacks.onToggleMachineLid?.());
   btnLabels.addEventListener('click', () => callbacks.onToggleLabels?.());
   btnHideHints.addEventListener('click', () => callbacks.onToggleHintsHidden?.());
+  btnBlindCard.addEventListener('click', () => callbacks.onToggleBlindCard?.());
 
   left.querySelectorAll('[data-mnt-cam]').forEach((b) => {
     b.addEventListener('click', () => callbacks.onSetCamera?.(b.dataset.mntCam));
@@ -218,9 +223,14 @@ export function createMaintenanceUI(leftSlot, bottomSlot, scenarios, callbacks =
     },
     setLabelsActive: (on) => btnLabels.classList.toggle('is-active', on),
     setHintsHiddenActive: (hidden) => {
-      btnHideHints.classList.toggle('is-active', hidden);
-      btnHideHints.textContent = hidden ? '🏷 显示提示名（退出盲测）' : '🙈 隐藏提示名（真实盲测）';
-      bottom.classList.toggle('is-blind-mode', hidden);
+      // Only controls 3D floating hotspot pills — does NOT blur the bottom job card!
+      btnHideHints.classList.toggle('is-active', !hidden);
+      btnHideHints.textContent = hidden ? '🏷 显示词条（3D浮标）' : '🙈 隐藏词条（3D浮标）';
+    },
+    setBlindCardActive: (on) => {
+      btnBlindCard.classList.toggle('is-active', on);
+      btnBlindCard.textContent = on ? '📖 退出盲操考核（显示步骤）' : '🎯 盲操考核（模糊步骤卡）';
+      bottom.classList.toggle('is-blind-mode', Boolean(on));
     },
     setCableLidActive: (on) => btnCableLid.classList.toggle('is-active', on),
     setGaugeStatus: (txt) => { gaugeStatus.textContent = txt; },

@@ -1069,6 +1069,241 @@ html, body {
 }
 .fm-obs-tag.is-inserted { color: #fb923c; font-weight: 700; }
 
+/* Viewport top-left quick label toggle & 3D hover badge */
+.trn-vp-hud-tl {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  z-index: 22;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+.trn-vp-pin-toggle {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(11, 20, 34, 0.86);
+  color: #e2e8f0;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(8px);
+  transition: all 0.16s ease;
+}
+.trn-vp-pin-toggle:hover {
+  border-color: var(--cyan);
+  color: #ffffff;
+}
+.trn-vp-pin-toggle.is-active {
+  background: rgba(72, 216, 255, 0.22);
+  border-color: var(--cyan);
+  color: #e0f7ff;
+}
+.trn-vp-hover-badge {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(245, 198, 98, 0.58);
+  color: #fde68a;
+  font-size: 11px;
+  font-weight: 700;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.42);
+  white-space: nowrap;
+}
+.trn-vp-hover-badge[hidden] { display: none !important; }
+
+/* Interactive Macro Indication Gap Check Gauge HUD */
+.trn-gap-gauge {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  transform: translateX(-50%);
+  width: min(490px, calc(100% - 20px));
+  z-index: 29;
+  pointer-events: auto;
+}
+.trn-gap-gauge[hidden] { display: none !important; }
+.gg-card {
+  border-radius: 12px;
+  padding: 8px 10px;
+  background: rgba(11, 20, 34, 0.95);
+  border: 1.5px solid #94a3b8;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.68);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.gg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.gg-head-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.gg-title {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #f1f5f9;
+}
+.gg-std {
+  font-size: 10.5px;
+  font-family: var(--font-mono);
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(72, 216, 255, 0.14);
+  border: 1px solid rgba(72, 216, 255, 0.42);
+  color: #bcefff;
+}
+.gg-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.gg-seg {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  gap: 2px;
+}
+.gg-seg-btn {
+  border: none;
+  border-radius: 6px;
+  padding: 4px 8px;
+  background: transparent;
+  color: var(--text-dim);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.gg-seg-btn:hover { color: #ffffff; }
+.gg-seg-btn.is-active {
+  background: linear-gradient(135deg, #38bdf8 0%, #0284c7 100%);
+  color: #ffffff;
+}
+.gg-stage {
+  position: relative;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: #141920;
+  line-height: 0;
+}
+.gg-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.gg-stage-badge {
+  position: absolute;
+  left: 8px;
+  bottom: 7px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.4;
+  background: rgba(15, 23, 42, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #e2e8f0;
+}
+.gg-stage-badge.is-d {
+  border-color: rgba(249, 115, 22, 0.85);
+  color: #fed7aa;
+}
+.gg-stage-badge.is-c {
+  border-color: rgba(248, 113, 113, 0.65);
+  color: #fecaca;
+}
+.gg-pos-tag {
+  position: absolute;
+  right: 8px;
+  bottom: 7px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  line-height: 1.4;
+  background: rgba(15, 23, 42, 0.86);
+  border: 1px solid rgba(72, 216, 255, 0.45);
+  color: #bae6fd;
+}
+.gg-blade-section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.gg-blade-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 10.5px;
+  color: var(--text-dim);
+}
+.gg-blade-val {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: #fde68a;
+}
+.gg-blade-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+}
+.gg-blade-btn {
+  padding: 4px 2px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(30, 41, 59, 0.85);
+  color: #e2e8f0;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.gg-blade-btn:hover { border-color: #38bdf8; }
+.gg-blade-btn.is-active {
+  background: #f5c662;
+  border-color: #fde68a;
+  color: #161104;
+}
+.gg-status {
+  font-size: 11px;
+  line-height: 1.4;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: rgba(72, 216, 255, 0.1);
+  border: 1px solid rgba(72, 216, 255, 0.28);
+  color: #ccefff;
+}
+.gg-status.is-ok { background: rgba(100, 240, 168, 0.14); border-color: rgba(100, 240, 168, 0.5); color: var(--green); }
+.gg-status.is-warn { background: rgba(245, 198, 98, 0.14); border-color: rgba(245, 198, 98, 0.52); color: #ffe5a2; }
+.gg-status.is-bad { background: rgba(255, 93, 98, 0.16); border-color: rgba(255, 93, 98, 0.62); color: #fecaca; }
+.gg-actions {
+  display: grid;
+  grid-template-columns: 1fr 1.3fr 1fr;
+  gap: 6px;
+}
+
 /* Interactive Macro Steel Ruler Opening-Stroke HUD */
 .trn-steel-ruler {
   position: absolute;

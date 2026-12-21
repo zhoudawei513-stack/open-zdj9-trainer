@@ -799,28 +799,38 @@ export function buildZdj9Machine(options = {}) {
     });
 
     if (hasTrailingProtector) {
-      // D-machine (trailable): full central 28kN trailing protector assembly (挤脱器总成)
-      const trailCylinder = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.046, 0.096, 24), pedestalOrangeRedMat);
-      trailCylinder.position.set(0.040, 0.024, 0.0);
+      // D-machine (trailable): prominent central 28kN trailing protector assembly (挤脱器总成)
+      // sized & positioned cleanly adjacent to the right edge of the indication gap
+      const trailOrangeMat = new THREE.MeshStandardMaterial({ color: 0xe03d22, roughness: 0.34, metalness: 0.14 });
+      const trailCylinder = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.058, 0.108, 28), trailOrangeMat);
+      trailCylinder.position.set(0.036, 0.028, 0.008);
       trailCylinder.userData._isXrayPedestal = true;
       swRoot.add(trailCylinder);
 
+      const trailTopBrassCap = new THREE.Mesh(new THREE.CylinderGeometry(0.040, 0.040, 0.014, 24), brassGoldMat);
+      trailTopBrassCap.position.set(0.036, 0.086, 0.008);
+      swRoot.add(trailTopBrassCap);
+
+      const trailMountEar = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.022, 0.026), darkHardSteelMat);
+      trailMountEar.position.set(-0.022, 0.006, 0.042);
+      swRoot.add(trailMountEar);
+
       for (let d = 0; d < 9; d++) {
         const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.024, 0.007, 16), discSpringGreenMat);
-        disc.position.set(0.040, -0.014 + d * 0.0085, 0.0);
+        disc.position.set(0.036, -0.014 + d * 0.0085, 0.008);
         swRoot.add(disc);
       }
 
       const bigAdjustNut = new THREE.Mesh(new THREE.CylinderGeometry(0.030, 0.030, 0.018, 6), brassGoldMat);
-      bigAdjustNut.position.set(0.040, 0.076, 0.0);
+      bigAdjustNut.position.set(0.036, 0.098, 0.008);
       swRoot.add(bigAdjustNut);
 
       const fixedRedPaintLine = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.004, 0.005), redPaintMarkMat);
-      fixedRedPaintLine.position.set(0.062, 0.084, 0.0);
+      fixedRedPaintLine.position.set(0.058, 0.106, 0.008);
       swRoot.add(fixedRedPaintLine);
 
       trailPlungerGroupRef = new THREE.Group();
-      trailPlungerGroupRef.position.set(0.040, 0.0, 0.0);
+      trailPlungerGroupRef.position.set(0.036, 0.0, 0.008);
       swRoot.add(trailPlungerGroupRef);
 
       const blackPlunger = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.017, 0.165, 18), darkHardSteelMat);
@@ -833,18 +843,26 @@ export function buildZdj9Machine(options = {}) {
       trailPlungerGroupRef.add(bottomRoller);
 
       const plungerRedPaintLine = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.004, 0.005), redPaintMarkMat);
-      plungerRedPaintLine.position.set(0.012, 0.086, 0.0);
+      plungerRedPaintLine.position.set(0.012, 0.108, 0.0);
       trailPlungerGroupRef.add(plungerRedPaintLine);
 
       verticalPushRodRef = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.095, 10), snapBlueMat);
       verticalPushRodRef.position.set(0.016, -0.028, 0.068);
       swRoot.add(verticalPushRodRef);
     } else {
-      // C-machine (non-trailable): rigid low-profile mounting bridge block (NO 挤脱器)
+      // C-machine (non-trailable): rigid low-profile bridge block + flat matte oxide-red
+      // cast-iron inner wall right beside the indication gap (NO 挤脱器 cylinder!)
       const rigidSeat = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.030, 0.088), pedestalOrangeRedMat);
       rigidSeat.position.set(0.040, -0.002, 0.0);
       rigidSeat.userData._isXrayPedestal = true;
       swRoot.add(rigidSeat);
+      const flatRedInnerWall = new THREE.Mesh(
+        new THREE.BoxGeometry(0.024, 0.096, 0.132),
+        new THREE.MeshStandardMaterial({ color: 0x943226, roughness: 0.62, metalness: 0.10 })
+      );
+      flatRedInnerWall.position.set(0.008, 0.010, 0.018);
+      flatRedInnerWall.userData._isXrayPedestal = true;
+      swRoot.add(flatRedInnerWall);
       const rigidCap = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.010, 0.092), darkHardSteelMat);
       rigidCap.position.set(0.040, 0.018, 0.0);
       swRoot.add(rigidCap);
@@ -967,6 +985,13 @@ export function buildZdj9Machine(options = {}) {
         notchFloor.position.set(0, 0.0015, nz);
         barGroup.add(notchFloor);
       });
+      // High-contrast milled gap slot visual indicator (narrow on C 2mm, wider on D 4mm)
+      const gapCavity = new THREE.Mesh(
+        new THREE.BoxGeometry(0.031, 0.009, hasTrailingProtector ? 0.028 : 0.014),
+        rubberBlackMat
+      );
+      gapCavity.position.set(0, 0.005, hasTrailingProtector ? 0.098 : 0.092);
+      barGroup.add(gapCavity);
 
       const fz = L / 2 + 0.095;
       const blueBush = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.005, 0.056), snapBlueMat);
@@ -1025,6 +1050,41 @@ export function buildZdj9Machine(options = {}) {
       bevelTip.position.set(0, -0.022, pz);
       checkPillarPairRef.add(bevelTip);
     });
+
+    // Black helical coil spring flanking the left side of the dual indication rods (Photos 2 & 3)
+    const helixPts = [];
+    const springTurns = 16;
+    const springLen = 0.36;
+    const springR = 0.015;
+    for (let i = 0; i <= springTurns * 10; i++) {
+      const t = i / (springTurns * 10);
+      const ang = t * springTurns * Math.PI * 2;
+      helixPts.push(new THREE.Vector3(-0.152 + Math.cos(ang) * springR, -0.004 + Math.sin(ang) * springR, -0.15 + t * springLen));
+    }
+    const springGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(helixPts), 140, 0.0032, 6, false);
+    const coilSpringMesh = new THREE.Mesh(springGeo, rubberBlackMat);
+    g.add(coilSpringMesh);
+
+    // D-machine extra detail: blue/white zip-tied wire harnesses framing top & bottom of gap bay (Photo 3)
+    if (hasTrailingProtector) {
+      const tieMat = new THREE.MeshStandardMaterial({ color: 0xe7e5e4, roughness: 0.52, metalness: 0.04 });
+      const whiteWireMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.42, metalness: 0.04 });
+      [0.145, -0.055].forEach((hz) => {
+        const blueWire = new THREE.Mesh(new THREE.CylinderGeometry(0.0042, 0.0042, 0.30, 8), wireHarnessBlueMat);
+        blueWire.rotation.z = Math.PI / 2;
+        blueWire.position.set(-0.085, 0.098, hz);
+        g.add(blueWire);
+        const whiteWire = new THREE.Mesh(new THREE.CylinderGeometry(0.0032, 0.0032, 0.30, 8), whiteWireMat);
+        whiteWire.rotation.z = Math.PI / 2;
+        whiteWire.position.set(-0.085, 0.102, hz + 0.006);
+        g.add(whiteWire);
+        [-0.175, -0.115, -0.055, 0.005].forEach((tx) => {
+          const zipTie = new THREE.Mesh(new THREE.BoxGeometry(0.007, 0.012, 0.015), tieMat);
+          zipTie.position.set(tx, 0.100, hz + 0.003);
+          g.add(zipTie);
+        });
+      });
+    }
   }
 
   // [11] Safety cutout switch assembly

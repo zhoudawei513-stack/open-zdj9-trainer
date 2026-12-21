@@ -12,6 +12,7 @@ import { createEvaluationSheet } from '../components/evaluationSheet.js';
 import { createVirtual287CMeter } from '../components/virtual287CMeter.js';
 import { createVirtualForceMeter } from '../components/virtualForceMeter.js';
 import { createVirtualSteelRuler } from '../components/virtualSteelRuler.js';
+import { createVirtualGapGauge } from '../components/virtualGapGauge.js';
 import { createAssessmentEngine } from '../services/assessmentEngine.js';
 import { createMaintenanceEngine } from '../services/maintenanceEngine.js';
 import { createTutorAdapter } from '../services/tutorAdapter.js';
@@ -55,6 +56,10 @@ export function mountZdj9Trainer(container, options = {}) {
 
         <section class="trn-col-center">
           <div class="trn-viewport" id="trn-viewport">
+            <div class="trn-vp-hud-tl">
+              <button type="button" class="trn-vp-pin-toggle" id="trn-btn-toggle-pins" title="一键显示或隐藏 3D 浮动名称词条">🏷 显示词条</button>
+              <span class="trn-vp-hover-badge" id="trn-hover-badge" hidden></span>
+            </div>
             <div class="trn-overlay" id="trn-overlay"></div>
           </div>
           <div class="trn-curve-dock" id="trn-curve-slot"></div>
@@ -79,6 +84,8 @@ export function mountZdj9Trainer(container, options = {}) {
   const signalPill = container.querySelector('#trn-signal-pill');
   const btnModeDiag = container.querySelector('#trn-switch-diagnosis');
   const btnModeMaint = container.querySelector('#trn-switch-maintenance');
+  const btnTogglePins = container.querySelector('#trn-btn-toggle-pins');
+  const hoverBadgeEl = container.querySelector('#trn-hover-badge');
 
   // Three.js setup
   const scene = new THREE.Scene();
@@ -99,7 +106,7 @@ export function mountZdj9Trainer(container, options = {}) {
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.dampingFactor = 0.07;
-  controls.minDistance = 0.55;
+  controls.minDistance = 0.28;
   controls.maxDistance = 12.0;
   controls.maxPolarAngle = Math.PI * 0.49;
   controls.target.set(...CAMERA_PRESETS.overview.target);
@@ -139,7 +146,8 @@ export function mountZdj9Trainer(container, options = {}) {
   let forceSlipTimer = 0.0;
   let forceMeasuredFwd = { C: null, D: null };
   let forceMeasuredRev = { C: null, D: null };
-  let hintsHidden = false;
+  let hintsHidden = true;
+  let blindCardMode = false;
 
   const camTargetPos = new THREE.Vector3(...CAMERA_PRESETS.overview.pos);
   const camTargetLook = new THREE.Vector3(...CAMERA_PRESETS.overview.target);
@@ -246,6 +254,7 @@ export function mountZdj9Trainer(container, options = {}) {
     }
     meter.hide();
     forceMeter.hide();
+    gapGauge.hide();
     overlay.hideProbe();
     bench.setGapGaugeVisible(false);
     activeMaintTool = 'ruler';
@@ -265,6 +274,99 @@ export function mountZdj9Trainer(container, options = {}) {
     });
   };
 
+  // Interactive macro Indication Gap Check Gauge (C 2±0.5mm vs D 4±1.5mm + 28kN trailing protector)
+  const focusGapMachine = (machine = 'C') => {
+    const isD = machine === 'D';
+    if (isD) bench.setDMachineLidOpen(true);
+    else zdj9.setStructuralMode('openLid');
+    bench.setGapGaugeVisible(true, isD ? 'D' : 'C');
+    flyToPreset(isD ? 'gap_d_macro' : 'gap_c_macro');
+  };
+
+  const gapGauge = createVirtualGapGauge(viewportEl, {
+    onSwitchMachine: (m) => {
+      focusGapMachine(m);
+    },
+    onSwitchPosition: (pos) => {
+      cyclePos = pos === 'reverse' ? 1.0 : 0.0;
+      isPlaying = false;
+      bench.setCycleState(cyclePos, false, 1);
+      applySignalForCycle(cyclePos, false);
+    },
+    onConfirmReading: ({ machine, position, measuredMm, ok, inSpec }) => {
+      if (!ok) return;
+      const st = maintEngine.getState();
+      st.checkedGap = true;
+      const posLabel = position === 'reverse' ? '反位(F)' : '定位(D)';
+      maintEngine.record('check_gap', `缺口检查尺实测 ${machine}机 ${posLabel} → ${measuredMm.toFixed(1)} mm（${inSpec ? '合格' : '超差待调'}）`);
+      overlay.markChecked(machine === 'D' ? 'GAP_D_CHECK' : 'BP_GAP_CHECK');
+      syncMaintSteps();
+    },
+    onAdjustGapClosure: () => {
+      const st = maintEngine.getState();
+      const gp = activeMaintScenario.gap;
+      st.checkedGap = true;
+      st.gapAdjusted = true;
+      zdj9.setScenarioKinematics({ mode: 'normal', normalGapMm: gp.normalMm, reverseGapMm: 2.0, contactsEngaged: true });
+      maintEngine.record('adjust_gap_closure', '四步调整表示缺口并完成“3来回→2/4mm→2来回”复核，定位2.0mm/反位2.0mm');
+      overlay.markChecked('BP_GAP_CHECK');
+      syncMaintSteps();
+    },
+    onExit: () => {
+      bench.setGapGaugeVisible(false);
+      flyToPreset('overview');
+    }
+  });
+
+  const openGapGaugeFor = (machine = 'C') => {
+    const st = maintEngine.getState();
+    if (!maintEngine.priorityPrerequisitesMet()) {
+      const rl = maintEngine.triggerRedLine(
+        'PRIORITY_OUT_OF_ORDER',
+        '违反道岔调整优先级铁律：未完成第0级开程、第0.5级密贴长度及第1级 2/4mm 安全试验前，严禁提前核查或调整第4级表示缺口！'
+      );
+      maintUI.showRedLine(`${rl.message}${rl.penalty > 0 ? `（扣 ${rl.penalty} 分）` : ''}`);
+      overlay.showActionCard({
+        kicker: '优先级倒序拦截 · 严禁跳过 0–1 级',
+        title: `${machine}机表示缺口 [第4级]`,
+        status: 'abnormal',
+        value: '请先完成 0/0.5 级开程密贴 与 1 级 2/4mm 试验！',
+        hint: '铁律：开程是基础 → 密贴长度防假开程 → 2/4mm 是安全红线 → 反弹是质量 → 表示缺口是结果。'
+      });
+      syncMaintSteps();
+      return;
+    }
+    const isD = machine === 'D';
+    meter.hide();
+    forceMeter.hide();
+    steelRuler.hide();
+    overlay.hideProbe();
+    bench.setSteelRulerState({ visible: false });
+    activeMaintTool = 'feeler';
+    maintUI.setToolActive('feeler');
+    overlay.setActiveTool('feeler');
+    // Snap cyclePos cleanly to normal/reverse end position so top pill matches the gauge modal
+    const targetPos = getCurrentPositionKey();
+    crankSpinAnim.active = false;
+    cyclePos = targetPos === 'reverse' ? 1.0 : 0.0;
+    bench.setCycleState(cyclePos, false, 1);
+    applySignalForCycle(cyclePos, false);
+    focusGapMachine(isD ? 'D' : 'C');
+    const gp = activeMaintScenario.gap;
+    const dm = activeMaintScenario.dMachine;
+    const needsClosure = Boolean(gp.needsAdjust && !st.gapAdjusted);
+    gapGauge.open({
+      targetMachine: isD ? 'D' : 'C',
+      targetPos,
+      cNormalMm: gp.normalMm,
+      cReverseMm: needsClosure ? gp.reverseMm : (gp.needsAdjust ? 2.0 : gp.reverseMm),
+      dNormalMm: dm.gapNormalMm,
+      dReverseMm: dm.gapReverseMm,
+      needsAdjust: needsClosure,
+      blindMode: blindCardMode
+    });
+  };
+
   // Standalone portable digital Traction / Friction Force Gauge (FY-15K)
   // Physically independent instrument — NEVER nested inside 287C.
   const openForceMeterFor = (targetMachine = null) => {
@@ -272,6 +374,7 @@ export function mountZdj9Trainer(container, options = {}) {
     forceMeter.setMachine(m);
     meter.hide();
     steelRuler.hide();
+    gapGauge.hide();
     bench.setSteelRulerState({ visible: false });
     bench.setGapGaugeVisible(false);
     overlay.hideProbe();
@@ -573,6 +676,10 @@ export function mountZdj9Trainer(container, options = {}) {
       overlay.setActiveTool('meter_287c');
       overlay.hideProbe();
       forceMeter.hide();
+      steelRuler.hide();
+      gapGauge.hide();
+      bench.setGapGaugeVisible(false);
+      bench.setSteelRulerState({ visible: false });
       meter.show();
       if (meter.getRange() === 'off') meter.setRange('v_ac');
       refreshMeterReading(pointId, true);
@@ -660,53 +767,11 @@ export function mountZdj9Trainer(container, options = {}) {
 
     // 4) Indication gap check (Level 4 — MUST pass Levels 0, 0.5 & 1 first!)
     if (pointId === 'BP_GAP_CHECK') {
-      if (!maintEngine.priorityPrerequisitesMet()) {
-        const rl = maintEngine.triggerRedLine(
-          'PRIORITY_OUT_OF_ORDER',
-          '违反道岔调整优先级铁律：未完成第0级开程、第0.5级密贴长度及第1级 2/4mm 安全试验前，严禁提前核查或调整第4级表示缺口！'
-        );
-        maintUI.showRedLine(`${rl.message}${rl.penalty > 0 ? `（扣 ${rl.penalty} 分）` : ''}`);
-        overlay.showActionCard({
-          kicker: '优先级倒序拦截 · 严禁跳过 0–1 级',
-          title: '表示缺口 [第4级]',
-          status: 'abnormal',
-          value: '请先完成 0/0.5 级开程密贴 与 1 级 2/4mm 试验！',
-          hint: '铁律：开程是基础 → 密贴长度防假开程 → 2/4mm 是安全红线 → 反弹是质量 → 表示缺口是结果。'
-        });
-        syncMaintSteps();
-        return;
-      }
-
-      const gp = activeMaintScenario.gap;
-      st.checkedGap = true;
-      bench.setGapGaugeVisible(true, 'C');
-      const needsClosure = Boolean(gp.needsAdjust && !st.gapAdjusted);
-      maintEngine.record('check_gap', `第4级表示缺口复核 → ${needsClosure ? gp.value : '定位 2.0 mm / 反位 2.0 mm'}`);
-      overlay.markChecked(pointId);
-      overlay.showActionCard({
-        kicker: `塞尺 · 第4级表示缺口${needsClosure ? '（超差待调）' : '（达标）'}`,
-        title: gp.label,
-        status: needsClosure ? 'abnormal' : 'normal',
-        value: needsClosure ? gp.value : `定位 ${gp.normalMm.toFixed(1)} mm / 反位 ${(gp.needsAdjust ? 2.0 : gp.reverseMm).toFixed(1)} mm（合格 2±0.5 mm）`,
-        hint: needsClosure ? gp.hint : '已按优先级完成 0–2 级基础检验，定位与反位双侧缺口均符合 2±0.5 mm 标准。',
-        actionLabel: needsClosure ? '🔧 执行四步缺口调整 +“3来回→2/4mm→2来回”复核闭环' : '',
-        onAction: needsClosure
-          ? () => {
-              st.gapAdjusted = true;
-              zdj9.setScenarioKinematics({ mode: 'normal', normalGapMm: gp.normalMm, reverseGapMm: 2.0, contactsEngaged: true });
-              maintEngine.record('adjust_gap_closure', '四步调整表示缺口并完成“3来回→2/4mm→2来回”复核，定位2.0mm/反位2.0mm');
-              overlay.showActionCard({
-                kicker: '四步调整与复核闭环完成',
-                title: gp.label,
-                status: 'normal',
-                value: '定位 2.0 mm / 反位 2.0 mm（复核达标）',
-                hint: '①松螺母→②贴合有/无扣轴套→③同步校准紧固→④3来回+2/4mm试验+2来回确认无跑偏！'
-              });
-              syncMaintSteps();
-            }
-          : null
-      });
-      syncMaintSteps();
+      openGapGaugeFor('C');
+      return;
+    }
+    if (pointId === 'GAP_D_CHECK') {
+      openGapGaugeFor('D');
       return;
     }
 
@@ -1075,6 +1140,7 @@ export function mountZdj9Trainer(container, options = {}) {
       if (tool === 'meter_287c') {
         forceMeter.hide();
         steelRuler.hide();
+        gapGauge.hide();
         bench.setSteelRulerState({ visible: false });
         meter.show();
       } else if (tool === 'force_gauge') {
@@ -1082,11 +1148,13 @@ export function mountZdj9Trainer(container, options = {}) {
       } else if (tool === 'ruler') {
         meter.hide();
         forceMeter.hide();
+        gapGauge.hide();
         openSteelRulerFor('C');
       } else {
         meter.hide();
         forceMeter.hide();
         steelRuler.hide();
+        gapGauge.hide();
         bench.setSteelRulerState({ visible: false });
       }
       maintEngine.record('select_tool', `切换检修工具：${tool}`);
@@ -1113,11 +1181,8 @@ export function mountZdj9Trainer(container, options = {}) {
       overlay.setShowPartLabels(n);
       maintUI.setLabelsActive(n);
     },
-    onToggleHintsHidden: () => {
-      hintsHidden = !hintsHidden;
-      overlay.setHotspotLabelsHidden(hintsHidden);
-      maintUI.setHintsHiddenActive(hintsHidden);
-    },
+    onToggleHintsHidden: () => setHintsHidden(!hintsHidden),
+    onToggleBlindCard: () => setBlindCardMode(!blindCardMode),
     onSetCamera: (k) => flyToPreset(k),
     onSubmit: () => {
       const result = maintEngine.evaluate();
@@ -1127,6 +1192,27 @@ export function mountZdj9Trainer(container, options = {}) {
 
   const diagCockpitEl = cockpitSlot.querySelector('.trn-cockpit:not(.mnt-cockpit)');
   const diagCurveEl = curveSlot.querySelector('.trn-chart-wrap');
+
+  const setHintsHidden = (hidden) => {
+    hintsHidden = Boolean(hidden);
+    overlay.setHotspotLabelsHidden(hintsHidden);
+    maintUI.setHintsHiddenActive(hintsHidden);
+    if (btnTogglePins) {
+      btnTogglePins.classList.toggle('is-active', !hintsHidden);
+      btnTogglePins.textContent = hintsHidden ? '🏷 显示词条' : '🙈 隐藏词条';
+    }
+  };
+
+  const setBlindCardMode = (on) => {
+    blindCardMode = Boolean(on);
+    maintUI.setBlindCardActive(blindCardMode);
+    gapGauge.setBlindMode(blindCardMode);
+    if (blindCardMode && hoverBadgeEl) hoverBadgeEl.hidden = true;
+  };
+
+  if (btnTogglePins) {
+    btnTogglePins.addEventListener('click', () => setHintsHidden(!hintsHidden));
+  }
 
   const syncMaintSteps = () => {
     maintUI.updateSteps(
@@ -1158,6 +1244,9 @@ export function mountZdj9Trainer(container, options = {}) {
     bench.setDMachineLidOpen(true);
     bench.setSafetyBeaconActive(false);
     steelRuler.hide();
+    gapGauge.hide();
+    bench.setHoverHighlight(null);
+    if (hoverBadgeEl) hoverBadgeEl.hidden = true;
     crankInserted = false;
     zdj9.setHandCrankState({ inserted: false, spinAngle: 0 });
 
@@ -1225,6 +1314,9 @@ export function mountZdj9Trainer(container, options = {}) {
     bench.setDMachineLidOpen(true);
     bench.setSafetyBeaconActive(false);
     steelRuler.hide();
+    gapGauge.hide();
+    bench.setHoverHighlight(null);
+    if (hoverBadgeEl) hoverBadgeEl.hidden = true;
     bench.setForceRigState({ inserted: false, targetMachine: 'D', slipping: false });
     forceSlipTimer = 0;
     forceMeasuredFwd = { C: null, D: null };
@@ -1288,9 +1380,18 @@ export function mountZdj9Trainer(container, options = {}) {
     if (appMode === 'maintenance') {
       const mHits = raycaster.intersectObjects(bench.maintPickMeshes, false);
       if (mHits.length > 0 && mHits[0].object.userData.maintPointId) {
+        const meta = bench.setHoverHighlight(mHits[0].object.userData.maintPointId);
+        if (hoverBadgeEl && meta && !blindCardMode) {
+          hoverBadgeEl.hidden = false;
+          hoverBadgeEl.textContent = `当前指向：${meta.label}`;
+        } else if (hoverBadgeEl) {
+          hoverBadgeEl.hidden = true;
+        }
         renderer.domElement.style.cursor = 'pointer';
         return;
       }
+      bench.setHoverHighlight(null);
+      if (hoverBadgeEl) hoverBadgeEl.hidden = true;
     }
     const hits = raycaster.intersectObjects(zdj9.partPickMeshes, false);
     if (hits.length > 0 && hits[0].object.userData.zdj9Part) {
@@ -1399,9 +1500,23 @@ export function mountZdj9Trainer(container, options = {}) {
     });
   };
 
+  setHintsHidden(true);
+  setBlindCardMode(false);
   maintUI.setVisible(false);
   loadScenario(options.initialScenarioId || SCENARIOS[0].scenarioId);
   animate();
+
+  const getMaintPointClientPos = (pointId) => {
+    const worldPos = bench.getMaintPointWorldPos(pointId);
+    if (!worldPos) return null;
+    const p = worldPos.clone().project(camera);
+    const r = renderer.domElement.getBoundingClientRect();
+    return {
+      x: r.left + (p.x * 0.5 + 0.5) * r.width,
+      y: r.top + (-p.y * 0.5 + 0.5) * r.height,
+      inView: p.z >= -1 && p.z <= 1
+    };
+  };
 
   return {
     switchAppMode,
@@ -1409,6 +1524,9 @@ export function mountZdj9Trainer(container, options = {}) {
     loadScenario,
     loadMaintenanceScenario,
     flyToPreset,
+    setHintsHidden,
+    isHintsHidden: () => hintsHidden,
+    getMaintPointClientPos,
     getActiveScenario: () => activeScenario,
     setCycleRatio: (ratio) => {
       cyclePos = Math.max(0, Math.min(1, ratio));

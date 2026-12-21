@@ -103,6 +103,20 @@ page.on('console', (msg) => {
 await page.goto(pathToFileURL(offlineHtml).href, { waitUntil: 'load' });
 await page.waitForTimeout(900);
 
+// V6-1 Check: 3D floating hotspot labels MUST default to OFF (0 visible .trn-tp-pin)
+const initPinCount = await page.locator('.trn-tp-pin:visible').count();
+const initToggleText = await page.textContent('#trn-btn-toggle-pins');
+if (initPinCount !== 0 || !initToggleText.includes('显示词条')) {
+  throw new Error(`Expected 0 visible .trn-tp-pin on initial load (got ${initPinCount}) and button '显示词条' (got ${initToggleText})`);
+}
+// Turn pins ON for scripted Diagnosis Mode checks
+await page.click('#trn-btn-toggle-pins');
+await page.waitForTimeout(250);
+const shownDiagPins = await page.locator('.trn-tp-pin:visible').count();
+if (shownDiagPins === 0) {
+  throw new Error('Expected .trn-tp-pin to become visible after clicking #trn-btn-toggle-pins');
+}
+
 // A) Normal baseline: verify 6.5s readout + 380V ONLY during throw + normal AC 52.4V / DC 22.8V
 await page.click('#trn-btn-safety');
 await page.click('[data-tool="meter_287c"]');
@@ -240,6 +254,18 @@ await page.waitForTimeout(200);
 // E) Switch to Routine Maintenance Mode via top-bar button
 await page.click('#trn-switch-maintenance');
 await page.waitForTimeout(1000);
+// Hide pins to capture default unobstructed Maintenance view & verify bottom job card is NOT blurred!
+await page.click('#trn-btn-toggle-pins');
+await page.waitForTimeout(300);
+const mntCleanPins = await page.locator('.trn-tp-pin:visible').count();
+const mntInitBlindCard = await page.locator('.mnt-jobcard.is-blind-mode').count();
+if (mntCleanPins !== 0 || mntInitBlindCard !== 0) {
+  throw new Error(`Expected clean Maintenance view: 0 pins (${mntCleanPins}) & unblurred job card (${mntInitBlindCard})`);
+}
+await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_v6_default_clean.png') });
+// Re-enable pins for sequential scripted workflow checks
+await page.click('#trn-btn-toggle-pins');
+await page.waitForTimeout(200);
 await page.selectOption('#mnt-scenario-select', 'MAINT-HAZ-02');
 await page.waitForTimeout(600);
 
@@ -332,12 +358,20 @@ await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_maint_cr
 await page.click('#mnt-btn-crank-out');
 await page.waitForTimeout(250);
 
-// Step 6b: Now Level 4 gap check is ALLOWED (Levels 0-2 complete!)
+// Step 6b: Now Level 4 gap check is ALLOWED (Levels 0-2 complete!) -> Interactive Gap Gauge!
 await page.click('[data-mnt-cam="overview"]');
 await page.waitForTimeout(700);
 await page.click('[data-mnt-tool="feeler"]');
 await page.click('.trn-tp-pin[data-point-id="BP_GAP_CHECK"]');
-await page.waitForTimeout(250);
+await page.waitForTimeout(450);
+if (!(await page.isVisible('.trn-gap-gauge'))) {
+  throw new Error('Expected interactive virtualGapGauge visible on MAINT-HAZ-02 gap check');
+}
+await page.click('#gg-btn-snap');
+await page.click('#gg-btn-confirm');
+await page.waitForTimeout(200);
+await page.click('#gg-btn-exit');
+await page.waitForTimeout(300);
 
 const maintPct = await page.textContent('#mnt-pct');
 if (maintPct !== '100%') {
@@ -379,14 +413,22 @@ await page.click('[data-mnt-cam="overview"]');
 await page.waitForTimeout(650);
 await page.click('[data-mnt-tool="feeler"]');
 await page.click('.trn-tp-pin[data-point-id="BP_GAP_CHECK"]');
+await page.waitForTimeout(450);
+// Switch to Reverse (F) inside virtualGapGauge where gap is 3.4 mm out-of-spec!
+await page.click('[data-gg-pos="reverse"]');
 await page.waitForTimeout(250);
-const prioGapBefore = await page.textContent('.trn-probe-card');
+await page.click('#gg-btn-snap');
+await page.click('#gg-btn-confirm');
+await page.waitForTimeout(250);
+const prioGapBefore = await page.textContent('#gg-status');
 if (!prioGapBefore.includes('3.4 mm')) {
-  throw new Error(`Expected MAINT-PRIO-03 reverse gap 3.4 mm, got: ${prioGapBefore}`);
+  throw new Error(`Expected MAINT-PRIO-03 reverse gap 3.4 mm in gap gauge, got: ${prioGapBefore}`);
 }
 await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_maint_priority.png') });
-await page.click('#trn-probe-action'); // Execute 4-step adjustment + 3-cycle/2-4mm/2-cycle closure!
+await page.click('#gg-btn-adjust'); // Execute 4-step adjustment + 3-cycle/2-4mm/2-cycle closure!
 await page.waitForTimeout(250);
+await page.click('#gg-btn-exit');
+await page.waitForTimeout(300);
 const prioPct = await page.textContent('#mnt-pct');
 if (prioPct !== '100%') {
   throw new Error(`Expected 100% completion on MAINT-PRIO-03, got: ${prioPct}`);
@@ -531,7 +573,12 @@ await page.click('[data-mnt-cam="overview"]');
 await page.waitForTimeout(650);
 await page.click('[data-mnt-tool="feeler"]');
 await page.click('.trn-tp-pin[data-point-id="BP_GAP_CHECK"]');
-await page.waitForTimeout(250);
+await page.waitForTimeout(350);
+await page.click('#gg-btn-snap');
+await page.click('#gg-btn-confirm');
+await page.waitForTimeout(200);
+await page.click('#gg-btn-exit');
+await page.waitForTimeout(300);
 
 const forcePct = await page.textContent('#mnt-pct');
 if (forcePct !== '100%') {
@@ -542,21 +589,84 @@ await page.waitForTimeout(300);
 const forceScore = Number(await page.textContent('.trn-eval-score').then((t) => t.split('/')[0]));
 await page.click('#trn-eval-close');
 
-// H) V5 Feature Verification: Steel Ruler Macro + Cruciform Hammer + Dog-Leg Gap Gauge + Blind Mode
-// H1) Toggle blind mode (hide floating hotspot names & job card spoilers)
+// H) V6 Feature Verification: Default-OFF pins, decoupled blind-card toggle,
+//    real 3D raycast picking of C & D gaps with 0 visible pins, C vs D Gap Gauge macro!
+// H1) Hide floating pins (job card stays CLEAR!) & verify decoupled blind-card toggle separately
 await page.click('#mnt-btn-hide-hints');
 await page.waitForTimeout(250);
 const blindPinCount = await page.locator('.trn-tp-pin:visible').count();
-const hasBlindClass = await page.locator('.mnt-jobcard.is-blind-mode').count();
-if (blindPinCount !== 0 || hasBlindClass !== 1) {
-  throw new Error(`Expected blind mode to hide pins (${blindPinCount}) and apply .is-blind-mode (${hasBlindClass})`);
+const unblurredCard = await page.locator('.mnt-jobcard.is-blind-mode').count();
+if (blindPinCount !== 0 || unblurredCard !== 0) {
+  throw new Error(`Expected hiding pins (${blindPinCount}) NOT to blur job card (${unblurredCard})`);
 }
-// Capture dog-leg gap check gauge with blind mode active!
-await page.evaluate(() => window.__OPEN_ZDJ9_TRAINER__.flyToPreset('gap_closeup'));
-await page.waitForTimeout(800);
-await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_gap_gauge_blind.png') });
+await page.click('#mnt-btn-blind-card');
+await page.waitForTimeout(150);
+const hasBlindClass = await page.locator('.mnt-jobcard.is-blind-mode').count();
+if (hasBlindClass !== 1) {
+  throw new Error(`Expected decoupled #mnt-btn-blind-card to blur job card, got ${hasBlindClass}`);
+}
+await page.click('#mnt-btn-blind-card');
+await page.waitForTimeout(150);
 
-// Exit blind mode
+// H2) REAL 3D canvas raycast click on C-machine gap (with 0 visible .trn-tp-pin!)
+await page.click('[data-mnt-cam="overview"]');
+await page.waitForTimeout(850);
+await page.click('[data-mnt-tool="feeler"]');
+const gapCPos = await page.evaluate(() => window.__OPEN_ZDJ9_TRAINER__.getMaintPointClientPos('BP_GAP_CHECK'));
+if (!gapCPos || !gapCPos.inView) {
+  throw new Error(`C-machine gap hitbox not in view: ${JSON.stringify(gapCPos)}`);
+}
+await page.mouse.click(gapCPos.x, gapCPos.y);
+await page.waitForTimeout(950);
+const cTitle = await page.textContent('#gg-title');
+const cStd = await page.textContent('#gg-std');
+const cBadge = await page.textContent('#gg-stage-badge');
+if (!cTitle.includes('C机') || !cStd.includes('2±0.5') || !cBadge.includes('无挤脱器')) {
+  throw new Error(`Expected C-machine gap gauge (2±0.5 / 无挤脱器), got title=${cTitle}, std=${cStd}, badge=${cBadge}`);
+}
+// Verify blade pass / fit / block feedback on C (2.0 mm actual)
+await page.click('[data-gg-blade="1.0"]');
+const cLoose = await page.textContent('#gg-status');
+await page.click('[data-gg-blade="3.5"]');
+const cBlock = await page.textContent('#gg-status');
+await page.click('[data-gg-blade="2.0"]');
+const cFit = await page.textContent('#gg-status');
+if (!cLoose.includes('轻松插入') || !cBlock.includes('卡滞') || !cFit.includes('恰可插入')) {
+  throw new Error(`C blade feedback mismatch: loose=${cLoose} | fit=${cFit} | block=${cBlock}`);
+}
+await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_v6_gap_c_macro.png') });
+await page.click('#gg-btn-exit');
+await page.waitForTimeout(900);
+
+// H3) REAL 3D canvas raycast click on D-machine gap (with 0 visible .trn-tp-pin!)
+const gapDPos = await page.evaluate(() => window.__OPEN_ZDJ9_TRAINER__.getMaintPointClientPos('GAP_D_CHECK'));
+if (!gapDPos || !gapDPos.inView) {
+  throw new Error(`D-machine gap hitbox not in view: ${JSON.stringify(gapDPos)}`);
+}
+await page.mouse.click(gapDPos.x, gapDPos.y);
+await page.waitForTimeout(950);
+const dTitle = await page.textContent('#gg-title');
+const dStd = await page.textContent('#gg-std');
+const dBadge = await page.textContent('#gg-stage-badge');
+if (!dTitle.includes('D机') || !dStd.includes('4±1.5') || !dBadge.includes('28kN 挤脱器')) {
+  throw new Error(`Expected D-machine gap gauge (4±1.5 / 28kN 挤脱器), got title=${dTitle}, std=${dStd}, badge=${dBadge}`);
+}
+// Verify blade pass / fit / block feedback on D (4.0 mm actual)
+await page.click('[data-gg-blade="2.0"]');
+const dLoose = await page.textContent('#gg-status');
+await page.click('[data-gg-blade="5.5"]');
+const dBlock = await page.textContent('#gg-status');
+await page.click('[data-gg-blade="4.0"]');
+const dFit = await page.textContent('#gg-status');
+if (!dLoose.includes('轻松插入') || !dBlock.includes('卡滞') || !dFit.includes('恰可插入')) {
+  throw new Error(`D blade feedback mismatch: loose=${dLoose} | fit=${dFit} | block=${dBlock}`);
+}
+await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_v6_gap_d_macro.png') });
+await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_gap_gauge_blind.png') });
+await page.click('#gg-btn-exit');
+await page.waitForTimeout(400);
+
+// Exit blind/hidden pins toggle check back ON briefly
 await page.click('#mnt-btn-hide-hints');
 await page.waitForTimeout(200);
 
@@ -617,6 +727,8 @@ console.log(JSON.stringify({
   forceScore,
   forceMeterStandalone: true,
   blindModeVerified: true,
+  defaultPinsHiddenVerified: true,
+  gapGaugeCDVerified: true,
   steelRulerVerified: true,
   backMode
 }, null, 2));
