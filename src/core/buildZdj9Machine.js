@@ -352,6 +352,9 @@ export function buildZdj9Machine(options = {}) {
     crankGrip.rotation.x = Math.PI / 2;
     crankGrip.position.set(0, 0.16, -0.29);
     handCrankPropRef.add(crankGrip);
+    handCrankPropRef.traverse((child) => {
+      if (child.isMesh) child.userData.contextTarget = 'hand_crank';
+    });
     g.add(handCrankPropRef);
 
     [-0.14, 0.14].forEach((hz) => {
@@ -1371,7 +1374,8 @@ export function buildZdj9Machine(options = {}) {
   };
 
   const triggerKeyAction = (openTarget) => {
-    const nextOpen = openTarget !== undefined ? Boolean(openTarget) : targetLidOpen < 0.5;
+    const curOpen = keyAnim.active ? Boolean(keyAnim.openTarget) : targetLidOpen > 0.5;
+    const nextOpen = openTarget !== undefined ? Boolean(openTarget) : !curOpen;
     keyAnim = { active: true, phase: 0, openTarget: nextOpen, flipped: false };
     signalKeyGroupRef.visible = true;
     return nextOpen;
@@ -1448,6 +1452,8 @@ export function buildZdj9Machine(options = {}) {
   };
 
   const setStructuralMode = (mode) => {
+    keyAnim.active = false;
+    signalKeyGroupRef.visible = false;
     if (mode === 'closed') {
       targetExplode = 0.0;
       targetLidOpen = 0.0;
@@ -1787,7 +1793,7 @@ export function buildZdj9Machine(options = {}) {
     partPickMeshes,
     setStructuralMode,
     triggerKeyAction,
-    isLidOpen: () => targetLidOpen > 0.5,
+    isLidOpen: () => (keyAnim.active ? Boolean(keyAnim.openTarget) : targetLidOpen > 0.5),
     setExplodeRatio,
     getExplodeRatio: () => currentExplode,
     getTargetExplode: () => targetExplode,
@@ -1805,6 +1811,19 @@ export function buildZdj9Machine(options = {}) {
     setClutchSlipHighlight,
     setScenarioKinematics,
     setHandCrankState,
+    getHandCrankPickMeshes: () => {
+      const list = [];
+      if (handCrankPropRef && handCrankPropRef.visible) {
+        handCrankPropRef.traverse((c) => { if (c.isMesh) list.push(c); });
+      }
+      return list;
+    },
+    getHandCrankWorldPos: () => {
+      if (!handCrankPropRef) return null;
+      const v = new THREE.Vector3(0, 0.08, -0.18);
+      handCrankPropRef.localToWorld(v);
+      return v;
+    },
     getMaintenanceLocalAnchor,
     selectPart,
     hoverPart,

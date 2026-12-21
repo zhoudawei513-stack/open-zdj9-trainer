@@ -4,7 +4,7 @@ import { ADJUSTMENT_PRIORITY_LADDER, MAINTENANCE_STEPS, RADIO_PROTOCOL_SCRIPTS }
  * Routine Maintenance Mode left control cockpit + bottom 6-step job card
  * with 7-level adjustment priority ladder & radio call-and-response cue.
  */
-export function createMaintenanceUI(leftSlot, bottomSlot, scenarios, callbacks = {}) {
+export function createMaintenanceUI(leftSlot, rightSlot, scenarios, callbacks = {}) {
   const left = document.createElement('div');
   left.className = 'trn-cockpit mnt-cockpit';
   left.innerHTML = `
@@ -15,26 +15,27 @@ export function createMaintenanceUI(leftSlot, bottomSlot, scenarios, callbacks =
     </div>
 
     <div class="trn-section">
-      <div class="trn-kicker">SAFETY & POWER CUTOFF</div>
+      <div class="trn-kicker">SAFETY & START POWER CUTOFF</div>
       <div class="trn-safety-row">
         <button type="button" id="mnt-btn-safety" class="trn-btn trn-btn-safety">☐ 联控与安全确认</button>
-        <button type="button" id="mnt-btn-power" class="trn-btn trn-btn-power is-live">⚡ 带电运行</button>
+        <button type="button" id="mnt-btn-power" class="trn-btn trn-btn-power is-live" title="遮断器仅断开三相启动电源，表示回路仍可测电压">⚡ 启动电接通</button>
       </div>
       <div id="mnt-radio-tip" class="mnt-radio-tip">${RADIO_PROTOCOL_SCRIPTS.arrival}</div>
       <div id="mnt-redline-banner" class="trn-redline-banner" hidden></div>
     </div>
 
     <div class="trn-section">
-      <div class="trn-kicker">8 FIELD TOOLS & METERS</div>
+      <div class="trn-kicker">9 FIELD TOOLS & METERS</div>
       <div class="mnt-tool-grid" role="group" aria-label="日常检修小工具与独立仪表">
         <button type="button" class="trn-tool-btn is-active" data-mnt-tool="key">🔑 专用钥匙</button>
         <button type="button" class="trn-tool-btn" data-mnt-tool="ruler">📐 钢直尺</button>
-        <button type="button" class="trn-tool-btn" data-mnt-tool="feeler">📏 缺口检查尺</button>
+        <button type="button" class="trn-tool-btn" data-mnt-tool="feeler">📏 缺口尺</button>
         <button type="button" class="trn-tool-btn" data-mnt-tool="hammer">🔨 小手锤</button>
-        <button type="button" class="trn-tool-btn" data-mnt-tool="gauge_24">⚖️ 2/4/6mm锤</button>
+        <button type="button" class="trn-tool-btn" data-mnt-tool="gauge_24">⚖️ 2/4/6锤</button>
         <button type="button" class="trn-tool-btn" data-mnt-tool="crank">🔄 手摇把</button>
-        <button type="button" class="trn-tool-btn" data-mnt-tool="meter_287c">📟 287C 万用表</button>
-        <button type="button" class="trn-tool-btn" data-mnt-tool="force_gauge">🏋️ 拉力测试仪</button>
+        <button type="button" class="trn-tool-btn" data-mnt-tool="meter_287c">📟 287C表</button>
+        <button type="button" class="trn-tool-btn" data-mnt-tool="force_gauge">🏋️ 拉力仪</button>
+        <button type="button" class="trn-tool-btn" data-mnt-tool="oiler">🛢️ 注油壶</button>
       </div>
     </div>
 
@@ -46,7 +47,7 @@ export function createMaintenanceUI(leftSlot, bottomSlot, scenarios, callbacks =
         <button type="button" class="trn-mini-btn" id="mnt-btn-test-6mm">6mm 试验(D机)</button>
         <button type="button" class="trn-mini-btn" id="mnt-btn-test-clear">取出垫块</button>
       </div>
-      <div class="trn-desc" id="mnt-gauge-status">未插入试验垫块（C机 2mm锁闭/4mm不锁闭 · D机 6mm不锁闭）</div>
+      <div class="trn-desc" id="mnt-gauge-status">未插入试验垫块（右键 3D 试验锤可快速取出）</div>
     </div>
 
     <div class="trn-section" id="mnt-crank-box">
@@ -56,14 +57,14 @@ export function createMaintenanceUI(leftSlot, bottomSlot, scenarios, callbacks =
         <button type="button" class="trn-mini-btn" id="mnt-btn-crank-spin">摇动测反弹</button>
         <button type="button" class="trn-mini-btn" id="mnt-btn-crank-out">拔出复位</button>
       </div>
-      <div class="trn-desc" id="mnt-crank-status">手摇前必须先断开遮断器（🔒 遮断断电）</div>
+      <div class="trn-desc" id="mnt-crank-status">手摇前须断开启动电遮断器（右键摇把可取出）</div>
     </div>
 
     <div class="trn-section">
       <div class="trn-kicker">3D VIEW & HARDWARE</div>
       <div class="trn-grid-3">
-        <button type="button" class="trn-mini-btn" id="mnt-btn-cable-lid">🔑 开关电缆盒</button>
-        <button type="button" class="trn-mini-btn" id="mnt-btn-machine-lid">🔑 开关机盖</button>
+        <button type="button" class="trn-mini-btn" id="mnt-btn-cable-lid">🔑 电缆盒</button>
+        <button type="button" class="trn-mini-btn" id="mnt-btn-machine-lid">🔑 机盖</button>
         <button type="button" class="trn-mini-btn" id="mnt-btn-labels">引线标注</button>
       </div>
       <button type="button" class="trn-mini-btn trn-btn-block" id="mnt-btn-hide-hints">🏷 显示词条（3D浮标）</button>
@@ -89,12 +90,12 @@ export function createMaintenanceUI(leftSlot, bottomSlot, scenarios, callbacks =
   `;
   leftSlot.appendChild(left);
 
-  // Bottom 6-step job card + 7-level adjustment priority strip
+  // Right-side docked 8-step job card (side-by-side left of AI Tutor)
   const bottom = document.createElement('div');
   bottom.className = 'mnt-jobcard';
   bottom.innerHTML = `
     <div class="mnt-jobcard-head">
-      <div class="trn-chart-title">日常检修标准作业卡（双周检 6 工序 · 内锁闭 ZDJ9）</div>
+      <div class="trn-chart-title">标准作业卡（8工序·100分）</div>
       <div class="mnt-progress-wrap">
         <span class="mnt-pct" id="mnt-pct">0%</span>
         <div class="mnt-bar"><div class="mnt-bar-fill" id="mnt-bar-fill" style="width:0%"></div></div>
@@ -102,9 +103,10 @@ export function createMaintenanceUI(leftSlot, bottomSlot, scenarios, callbacks =
     </div>
     <div class="mnt-priority-strip" id="mnt-priority-strip" aria-label="道岔调整优先级"></div>
     <div class="mnt-step-grid" id="mnt-step-grid"></div>
-    <div class="mnt-care-note">养护提醒：注油点（锁闭铁/动作杆/推板套/滚轮/表示杆）· <strong>严禁对绝缘件与干摩擦腔注油</strong> · 接点防油污积尘防碳化短路</div>
+    <button type="button" class="trn-btn trn-btn-safety trn-btn-block" id="mnt-btn-cleanup">🧹 工完场清 · 销点确认</button>
+    <div class="mnt-care-note">注油点：滑床板/锁闭铁/动作杆/表示杆 · <strong>严禁对绝缘件、接点与干摩擦腔注油</strong></div>
   `;
-  bottomSlot.appendChild(bottom);
+  rightSlot.insertBefore(bottom, rightSlot.firstChild);
 
   const select = left.querySelector('#mnt-scenario-select');
   const desc = left.querySelector('#mnt-scenario-desc');
@@ -118,6 +120,7 @@ export function createMaintenanceUI(leftSlot, bottomSlot, scenarios, callbacks =
   const btnLabels = left.querySelector('#mnt-btn-labels');
   const btnHideHints = left.querySelector('#mnt-btn-hide-hints');
   const btnBlindCard = left.querySelector('#mnt-btn-blind-card');
+  const btnCleanup = bottom.querySelector('#mnt-btn-cleanup');
   const pctEl = bottom.querySelector('#mnt-pct');
   const barFill = bottom.querySelector('#mnt-bar-fill');
   const prioStrip = bottom.querySelector('#mnt-priority-strip');
@@ -161,6 +164,7 @@ export function createMaintenanceUI(leftSlot, bottomSlot, scenarios, callbacks =
   });
 
   left.querySelector('#mnt-btn-submit').addEventListener('click', () => callbacks.onSubmit?.());
+  btnCleanup.addEventListener('click', () => callbacks.onSiteCleanup?.());
 
   const renderSteps = (stepStatus, pct, prioStatus = null) => {
     pctEl.textContent = `${pct}%`;
@@ -217,7 +221,11 @@ export function createMaintenanceUI(leftSlot, bottomSlot, scenarios, callbacks =
     setPowerState: (isLive) => {
       btnPower.classList.toggle('is-live', isLive);
       btnPower.classList.toggle('is-off', !isLive);
-      btnPower.textContent = isLive ? '⚡ 带电运行' : '🔒 遮断断电';
+      btnPower.textContent = isLive ? '⚡ 启动电接通' : '🔒 遮断启动电';
+    },
+    setCleanupDone: (ok) => {
+      btnCleanup.classList.toggle('is-confirmed', Boolean(ok));
+      btnCleanup.textContent = ok ? '☑ 已工完场清 · 加锁销点' : '🧹 工完场清 · 销点确认';
     },
     setToolActive: (tool) => {
       left.querySelectorAll('[data-mnt-tool]').forEach((x) => x.classList.toggle('is-active', x.dataset.mntTool === tool));

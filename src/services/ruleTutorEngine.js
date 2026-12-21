@@ -22,8 +22,11 @@ export function askRuleTutor({ scenario, flags, userQuestion = '', mode = 'teach
     if (q.includes('缺口') || q.includes('调整') || q.includes('来回')) {
       return '第4级表示缺口标准四步法（须在0–2级达标后进行）：①松开缺口调整固定螺母 → ②确保有/无扣轴套无缝贴合 → ③同步校准螺母与轴套并逐个紧固 → ④操动“3来回 → 做2/4mm密贴试验 → 再2来回”复核无跑偏！';
     }
-    if (q.includes('注油') || q.includes('润滑') || q.includes('清洁') || q.includes('碳化') || q.includes('短路') || q.includes('氧化')) {
-      return '养护清洁铁律：① 注油点为锁闭铁注油孔、动作杆两侧、推板套/速动片/滚轮与表示杆外部；② 严禁对绝缘件与干摩擦腔注油；③ 定期擦拭自动开闭器油污积尘，防止静接点拉弧氧化（隐性开路失表）或胶木座碳化短路！';
+    if (q.includes('110') || q.includes('电压') || q.includes('380') || q.includes('表示电') || q.includes('遮断')) {
+      return '五线制电压口径：① 遮断器（安全开关）断开的仅是三相 AC 380V 启动电源，表示电无需闭合遮断器即可测试；② 表示电在【转辙机内部 Wago 端子排】与【HZ-12 电缆盒内部】两处均可测量（正常 AC 42–60V / DC 18–26V；开路 AC ~110V / DC 0V）；③ 用 287C 测 Ω/通断/二极管前仍须先断开遮断器。';
+    }
+    if (q.includes('注油') || q.includes('润滑') || q.includes('清洁') || q.includes('碳化') || q.includes('短路') || q.includes('氧化') || q.includes('场清')) {
+      return '养护与工完场清铁律：① 选用【🛢️ 注油壶】给滑床板、锁闭铁注油孔、动作杆两侧与表示杆外部涂油；② 严禁对绝缘件、自动开闭器接点与干摩擦腔注油（否则触发 OIL_ON_INSULATION 扣 15 分）；③ 收尾须取出 2/4/6mm 锤与 15mm 障碍物、拔出手摇把恢复启动电、钥匙锁闭 C/D 机盖与电缆盒，再点击【🧹 工完场清 · 销点确认】。';
     }
     if (q.includes('联控') || q.includes('呼唤') || q.includes('应答')) {
       return '标准联控呼唤应答：到达道岔核对编号 → 请求扳动确认 → 室内同意注意安全 → 断开遮断器设红闪灯防护开展检修 → 试验完毕核对室内外表示一致、箱盒机盖加锁良好交付使用。';

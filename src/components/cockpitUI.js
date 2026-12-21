@@ -23,7 +23,7 @@ export function createCockpitUI(container, scenarios, callbacks = {}) {
       <div class="trn-kicker">SAFETY & ACTIONS</div>
       <div class="trn-safety-row">
         <button type="button" id="trn-btn-safety" class="trn-btn trn-btn-safety">☐ 安全确认</button>
-        <button type="button" id="trn-btn-power" class="trn-btn trn-btn-power is-live" title="切换安全开关遮断器状态">⚡ 带电运行</button>
+        <button type="button" id="trn-btn-power" class="trn-btn trn-btn-power is-live" title="遮断器仅断开三相启动电源，表示回路仍可测电压">⚡ 启动电接通</button>
       </div>
       <div id="trn-redline-banner" class="trn-redline-banner" hidden></div>
 
@@ -193,7 +193,7 @@ export function createCockpitUI(container, scenarios, callbacks = {}) {
     setPowerState: (isLive) => {
       btnPower.classList.toggle('is-live', isLive);
       btnPower.classList.toggle('is-off', !isLive);
-      btnPower.textContent = isLive ? '⚡ 带电运行' : '🔒 遮断断电';
+      btnPower.textContent = isLive ? '⚡ 启动电接通' : '🔒 遮断启动电';
     },
     showRedLine: (msg) => {
       redlineBanner.hidden = false;

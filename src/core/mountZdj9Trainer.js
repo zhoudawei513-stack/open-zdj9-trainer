@@ -62,6 +62,7 @@ export function mountZdj9Trainer(container, options = {}) {
               <span class="trn-vp-hover-badge" id="trn-hover-badge" hidden></span>
             </div>
             <div class="trn-live-feedback" id="trn-live-feedback" hidden></div>
+            <div class="trn-ctx-menu" id="trn-ctx-menu" hidden role="menu"></div>
             <div class="trn-overlay" id="trn-overlay"></div>
           </div>
           <div class="trn-curve-dock" id="trn-curve-slot"></div>
@@ -84,11 +85,13 @@ export function mountZdj9Trainer(container, options = {}) {
   const printRoot = container.querySelector('#print-report-root');
   const posPill = container.querySelector('#trn-pos-pill');
   const signalPill = container.querySelector('#trn-signal-pill');
+  const layoutEl = container.querySelector('.trn-layout');
   const btnModeDiag = container.querySelector('#trn-switch-diagnosis');
   const btnModeMaint = container.querySelector('#trn-switch-maintenance');
   const btnTogglePins = container.querySelector('#trn-btn-toggle-pins');
   const hoverBadgeEl = container.querySelector('#trn-hover-badge');
   const liveFeedbackEl = container.querySelector('#trn-live-feedback');
+  const ctxMenuEl = container.querySelector('#trn-ctx-menu');
 
   // Three.js setup
   const scene = new THREE.Scene();
@@ -163,7 +166,8 @@ export function mountZdj9Trainer(container, options = {}) {
     gauge_24: '⚖️ 2/4/6mm锤',
     crank: '🔄 手摇把',
     meter_287c: '📟 287C 万用表',
-    force_gauge: '🏋️ 拉力测试仪'
+    force_gauge: '🏋️ 拉力测试仪',
+    oiler: '🛢️ 注油壶'
   };
   const MAINT_TOOL_TARGETS = {
     key: ['C_LID_LOCK', 'D_LID_LOCK', 'CABLE_BOX_XB', 'D_CABLE_BOX_XB'],
@@ -172,8 +176,9 @@ export function mountZdj9Trainer(container, options = {}) {
     hammer: ['BOLT_MOUNT_FOOT', 'BOLT_HANGING_IRON'],
     gauge_24: ['GAUGE_24_POINT'],
     crank: ['HAND_CRANK_PORT'],
-    meter_287c: ['CABLE_BOX_XB', 'D_CABLE_BOX_XB'],
-    force_gauge: ['FORCE_TEST_POINT']
+    meter_287c: ['CABLE_BOX_XB', 'D_CABLE_BOX_XB', 'C_INTERNAL_IND', 'D_INTERNAL_IND'],
+    force_gauge: ['FORCE_TEST_POINT'],
+    oiler: ['LUBE_SLIDE_PLATES', 'LUBE_FORBIDDEN_ZONE']
   };
   const DIAG_TOOL_LABELS = {
     key: '🔑 专用钥匙',
@@ -206,10 +211,10 @@ export function mountZdj9Trainer(container, options = {}) {
 
   const evaluatePointAccess = (pointId) => {
     if (appMode === 'maintenance') {
-      if (pointId === 'BP_GAP_CHECK' && !zdj9.isLidOpen()) {
+      if ((pointId === 'BP_GAP_CHECK' || pointId === 'C_INTERNAL_IND' || pointId === 'LUBE_FORBIDDEN_ZONE') && !zdj9.isLidOpen()) {
         return { allowed: false, reason: '🔒 C机机盖未开：请先用【🔑 专用钥匙】开盖' };
       }
-      if ((pointId === 'GAP_D_CHECK' || pointId === 'D_MACHINE_CHECK') && !bench.isDMachineLidOpen()) {
+      if ((pointId === 'GAP_D_CHECK' || pointId === 'D_INTERNAL_IND' || pointId === 'D_MACHINE_CHECK') && !bench.isDMachineLidOpen()) {
         return { allowed: false, reason: '🔒 D机机盖未开：请先用【🔑 专用钥匙】开盖' };
       }
       if (pointId === 'CABLE_BOX_XB' && activeMaintTool === 'meter_287c' && !bench.isCableBoxOpen('C')) {
@@ -290,26 +295,23 @@ export function mountZdj9Trainer(container, options = {}) {
   };
 
   const updateSignalPill = (aspect) => {
+    const offTag = powerState !== 'live' ? ' · 启动电已遮断' : '';
     if (aspect === 'alarm_flash') {
-      signalPill.textContent = '信号状态：失表报警（黄灯频闪）';
+      signalPill.textContent = `信号状态：失表报警（黄灯频闪）${offTag}`;
       signalPill.className = 'trn-pill-tag trn-pill-danger';
     } else if (aspect === 'moving_yellow') {
       signalPill.textContent = '信号状态：道岔转换中（黄灯）';
       signalPill.className = 'trn-pill-tag trn-pill-warn';
     } else {
-      signalPill.textContent = '信号状态：锁闭有表示（绿灯）';
+      signalPill.textContent = `信号状态：锁闭有表示（绿灯）${offTag}`;
       signalPill.className = 'trn-pill-tag trn-pill-ok';
     }
   };
 
   const applySignalForCycle = (pos, moving) => {
     updatePosPill(pos, moving);
-    if (powerState !== 'live') {
-      bench.setSignalAspect('alarm_flash');
-      updateSignalPill('alarm_flash');
-      return;
-    }
-    if (appMode === 'maintenance' && gaugeBlockMode === '4mm') {
+    // NOTE: Safety cutout switch ONLY cuts 3-phase 380V start power — indication circuit stays live!
+    if (appMode === 'maintenance' && (gaugeBlockMode === '4mm' || gaugeBlockMode === '6mm')) {
       bench.setSignalAspect('alarm_flash');
       updateSignalPill('alarm_flash');
       return;
@@ -754,11 +756,12 @@ export function mountZdj9Trainer(container, options = {}) {
 
   const refreshMeterReading = (pointId, logCheck = true) => {
     const isMaint = appMode === 'maintenance';
-    const tpSpec = isMaint && pointId === 'CABLE_BOX_XB'
-      ? activeMaintScenario.cableBox
-      : isMaint && pointId === 'D_CABLE_BOX_XB'
-        ? (activeMaintScenario.dCableBox || activeMaintScenario.cableBox)
-        : activeScenario.testPoints?.[pointId];
+    let tpSpec = null;
+    if (isMaint && pointId === 'CABLE_BOX_XB') tpSpec = activeMaintScenario.cableBox;
+    else if (isMaint && pointId === 'D_CABLE_BOX_XB') tpSpec = activeMaintScenario.dCableBox || activeMaintScenario.cableBox;
+    else if (isMaint && pointId === 'C_INTERNAL_IND') tpSpec = { ...activeMaintScenario.cableBox, label: 'C机机内表示端子 (Wago)' };
+    else if (isMaint && pointId === 'D_INTERNAL_IND') tpSpec = { ...(activeMaintScenario.dCableBox || activeMaintScenario.cableBox), label: 'D机机内表示端子 (Wago)' };
+    else tpSpec = activeScenario.testPoints?.[pointId];
     if (!tpSpec || !tpSpec.readings) return;
 
     lastMeterPointId = pointId;
@@ -787,7 +790,7 @@ export function mountZdj9Trainer(container, options = {}) {
       meter.setReading({
         pointTag: '档位保护告警',
         value: 'ERR!',
-        hint: '带电禁测 Ω/通断/二极管！请先切换【遮断断电】后再测量',
+        hint: '带电禁测 Ω/通断/二极管！请先切换【🔒 遮断启动电】后再测量',
         status: 'abnormal'
       });
       return;
@@ -796,7 +799,7 @@ export function mountZdj9Trainer(container, options = {}) {
     if (!isMaint && tpSpec.liveMovingOnly380 && (range === 'v_ac' || range === 'v_dc')) {
       const isThrowing = isPlaying || (cyclePos >= 0.03 && cyclePos <= 0.88);
       if (!isLive) {
-        meter.setReading({ pointTag: tpSpec.label, value: '0.0 V', hint: '遮断器已断电，无三相启动电', status: 'warn' });
+        meter.setReading({ pointTag: tpSpec.label, value: '0.0 V AC', hint: '遮断器已断开三相启动电源（注意：表示回路仍可测表示电！）', status: 'warn' });
       } else if (range === 'v_ac' && !isThrowing) {
         meter.setReading({
           pointTag: tpSpec.label,
@@ -815,29 +818,27 @@ export function mountZdj9Trainer(container, options = {}) {
       return;
     }
 
-    if (!isLive && (range === 'v_ac' || range === 'v_dc')) {
-      meter.setReading({
-        pointTag: tpSpec.label,
-        value: range === 'v_ac' ? '0.0 V AC' : '0.0 V DC',
-        hint: '遮断器已断电，测电压请恢复【带电运行】',
-        status: 'warn'
-      });
-      return;
-    }
-
+    // Indication voltage stays LIVE even when the cutout switch (start power) is OPEN!
     const rd = tpSpec.readings[range];
     if (!rd) return;
     if (range === 'cont' && String(rd.value).includes('导通') && !String(rd.value).includes('不蜂鸣')) {
       playMeterBeep();
     }
-    meter.setReading({ pointTag: tpSpec.label, value: rd.value, hint: rd.hint, status: rd.status });
-    showLiveFeedback(`📟 [287C 万用表] ${tpSpec.label}：${rd.value}`, rd.status === 'abnormal' ? 'warn' : 'ok');
+    const cutoffNote = (!isLive && (range === 'v_ac' || range === 'v_dc'))
+      ? '（遮断器仅断开三相启动电源，表示回路仍带表示电）'
+      : '';
+    meter.setReading({ pointTag: tpSpec.label, value: rd.value, hint: `${rd.hint}${cutoffNote}`, status: rd.status });
+    showLiveFeedback(`📟 [287C 万用表] ${tpSpec.label}：${rd.value}${cutoffNote ? '（断遮断器仍带表示电）' : ''}`, rd.status === 'abnormal' ? 'warn' : 'ok');
 
     if (logCheck) {
       if (isMaint) {
         if (pointId === 'CABLE_BOX_XB' || pointId === 'D_CABLE_BOX_XB') {
           maintEngine.getState().cableBoxMeasured = true;
           maintEngine.record('measure_cable_box', `287C[${range}] 测 ${pointId === 'D_CABLE_BOX_XB' ? 'D机' : 'C机'} HZ-12 电缆盒 → ${rd.value}`);
+          syncMaintSteps();
+        } else if (pointId === 'C_INTERNAL_IND' || pointId === 'D_INTERNAL_IND') {
+          maintEngine.getState().internalIndMeasured = true;
+          maintEngine.record('measure_internal_ind', `287C[${range}] 测 ${pointId === 'D_INTERNAL_IND' ? 'D机' : 'C机'} 机内表示端子 → ${rd.value}`);
           syncMaintSteps();
         }
       } else {
@@ -859,7 +860,9 @@ export function mountZdj9Trainer(container, options = {}) {
         if (nextOpen) assessment.record('open_cover_visual_check', '专用钥匙解锁打开 C机机盖');
       }
       if (appMode === 'maintenance') {
+        if (nextOpen) maintEngine.getState().machineLidOpened = true;
         maintEngine.record('key_machine_lid', `专用钥匙${nextOpen ? '解锁打开' : '关闭加锁'} ${m}机机盖`);
+        syncMaintSteps();
       }
       showLiveFeedback(`🔑 [专用钥匙] ${m}机机盖已${nextOpen ? '解锁打开' : '合盖加锁'}`, 'ok');
       refreshToolHighlights();
@@ -921,14 +924,15 @@ export function mountZdj9Trainer(container, options = {}) {
       return;
     }
 
-    // 1) Trackside HZ-12 Cable Box (Key unlocks lid; 287C measures voltage!)
-    if (pointId === 'CABLE_BOX_XB' || pointId === 'D_CABLE_BOX_XB') {
-      const boxTarget = pointId === 'D_CABLE_BOX_XB' ? 'D' : 'C';
-      if (activeMaintTool === 'key') {
+    // 1) Trackside HZ-12 Cable Box & Internal Wago indication terminal strips (287C works even with cutout OPEN!)
+    if (pointId === 'CABLE_BOX_XB' || pointId === 'D_CABLE_BOX_XB' || pointId === 'C_INTERNAL_IND' || pointId === 'D_INTERNAL_IND') {
+      const isBox = pointId === 'CABLE_BOX_XB' || pointId === 'D_CABLE_BOX_XB';
+      const boxTarget = (pointId === 'D_CABLE_BOX_XB' || pointId === 'D_INTERNAL_IND') ? 'D' : 'C';
+      if (isBox && activeMaintTool === 'key') {
         handleKeyToggle(boxTarget === 'D' ? 'D_BOX' : 'C_BOX');
         return;
       }
-      // activeMaintTool === 'meter_287c' and cable box is already unlocked!
+      // activeMaintTool === 'meter_287c' and lid/box already unlocked!
       overlay.hideProbe();
       forceMeter.hide();
       steelRuler.hide();
@@ -937,10 +941,46 @@ export function mountZdj9Trainer(container, options = {}) {
       bench.setGapGaugeVisible(false);
       bench.setSteelRulerState({ visible: false });
       bench.pulseOperatedPoint(pointId);
-      flyToPreset(boxTarget === 'D' ? 'd_cable_box' : 'cable_box');
+      if (isBox) flyToPreset(boxTarget === 'D' ? 'd_cable_box' : 'cable_box');
+      else flyToPreset(boxTarget === 'D' ? 'gap_d_macro' : 'gap_c_macro');
       meter.show();
       if (meter.getRange() === 'off') meter.setRange('v_ac');
       refreshMeterReading(pointId, true);
+      syncMaintSteps();
+      return;
+    }
+
+    // 1b) Lubrication & forbidden insulation oil zone
+    if (pointId === 'LUBE_SLIDE_PLATES') {
+      st.lubricated = true;
+      bench.pulseOperatedPoint('LUBE_SLIDE_PLATES');
+      maintEngine.record('lubricate_external', '使用注油壶对滑床板、锁闭铁注油孔、动作杆两侧与表示杆外部规范注油');
+      overlay.markChecked('LUBE_SLIDE_PLATES');
+      overlay.showActionCard({
+        kicker: '🛢️ 规范注油完成',
+        title: '滑床板与杆系外部润滑',
+        status: 'normal',
+        value: '已规范涂油（薄而均匀）',
+        hint: '提醒：严禁对绝缘件、自动开闭器接点与干摩擦腔注油；收尾前须完成“工完场清·加锁销点”。'
+      });
+      showLiveFeedback('🛢️ [注油壶] 滑床板/动作杆/表示杆外部已规范注油', 'ok');
+      syncMaintSteps();
+      return;
+    }
+    if (pointId === 'LUBE_FORBIDDEN_ZONE') {
+      const rl = maintEngine.triggerRedLine(
+        'OIL_ON_INSULATION',
+        '严禁对绝缘件、自动开闭器接点与干摩擦腔注油（防碳化短路及摩擦力失稳！）'
+      );
+      maintUI.showRedLine(`${rl.message}${rl.penalty > 0 ? `（扣 ${rl.penalty} 分）` : ''}`);
+      overlay.showActionCard({
+        kicker: '⚠ 禁油红线拦截',
+        title: '绝缘件 / 接点 / 干摩擦腔禁油',
+        status: 'abnormal',
+        value: '严禁向机内绝缘件与干摩擦腔注油！',
+        hint: '油污积尘会引发胶木座碳化短路或干摩擦离合器打滑失效。请改用【🛢️ 注油壶】涂抹外部滑床板与杆系！'
+      });
+      showLiveFeedback('⚠ 禁油红线：严禁对绝缘件与干摩擦腔注油（扣 15 分）', 'warn', true);
       syncMaintSteps();
       return;
     }
@@ -1091,14 +1131,18 @@ export function mountZdj9Trainer(container, options = {}) {
     gaugeBlockMode = mode;
     bench.setGaugeBlock(mode);
     if (mode === 'none') {
+      st.gaugeCleared = true;
       maintUI.setGaugeStatus('已取出试验垫块，恢复正常工作状态');
+      showLiveFeedback('⚖️ 已取出试验锤，恢复正常锁闭监测', 'ok');
       applySignalForCycle(cyclePos, false);
+      syncMaintSteps();
       return;
     }
     if (powerState !== 'live') {
-      maintUI.showRedLine('遮断器已断电，无法电动扳动试验！请先恢复【⚡ 带电运行】。');
+      maintUI.showRedLine('遮断器已断开启动电，无法电动扳动试验！请先恢复【⚡ 启动电接通】。');
       return;
     }
+    st.gaugeCleared = false;
     const spec = mode === '2mm'
       ? activeMaintScenario.gauge24.mm2
       : mode === '6mm'
@@ -1199,6 +1243,7 @@ export function mountZdj9Trainer(container, options = {}) {
       zdj9.setHandCrankState({ inserted: false, spinAngle: 0 });
       gaugeBlockMode = 'none';
       bench.setGaugeBlock('none');
+      st.gaugeCleared = true;
       powerState = 'live';
       maintUI.setPowerState(true);
       meter.setPowerState(true);
@@ -1382,7 +1427,48 @@ export function mountZdj9Trainer(container, options = {}) {
     }
   });
 
-  const maintUI = createMaintenanceUI(cockpitSlot, curveSlot, MAINTENANCE_SCENARIOS, {
+  const handleSiteCleanup = () => {
+    const st = maintEngine.getState();
+    const pending = [];
+    if (gaugeBlockMode !== 'none') pending.push(`取出 ${gaugeBlockMode} 试验锤`);
+    if (!st.forceObstacleCleared) pending.push('撤除 15mm 测力障碍物');
+    if (crankInserted) pending.push('拔出手摇把');
+    if (powerState !== 'live') pending.push('恢复遮断器启动电');
+    if (zdj9.isLidOpen()) pending.push('钥匙关闭 C机机盖');
+    if (bench.isDMachineLidOpen()) pending.push('钥匙关闭 D机机盖');
+    if (bench.isCableBoxOpen('C')) pending.push('钥匙关闭 C机 HZ-12 电缆盒');
+    if (bench.isCableBoxOpen('D')) pending.push('钥匙关闭 D机 HZ-12 电缆盒');
+
+    if (pending.length > 0) {
+      const msg = `工完场清未完成，请先：${pending.join('、')}`;
+      showLiveFeedback(`⚠ ${msg}`, 'warn', true);
+      overlay.showActionCard({
+        kicker: '工完场清核验未通过',
+        title: '仍有未复位/未加锁项',
+        status: 'abnormal',
+        value: `待办 ${pending.length} 项`,
+        hint: pending.map((p, i) => `${i + 1}. ${p}`).join('；')
+      });
+      return false;
+    }
+    st.siteCleaned = true;
+    bench.setSafetyBeaconActive(false);
+    maintUI.setCleanupDone(true);
+    maintEngine.record('site_cleanup_closeout', '工完场清确认：工具垫块全出清、启动电已恢复、双机及双电缆盒均已加锁、红闪灯撤除并交付销点');
+    overlay.showActionCard({
+      kicker: '工完场清 · 销点交付',
+      title: '检修收尾确认通过',
+      status: 'normal',
+      value: '现场出清 · 箱盒加锁良好 · 销点完毕',
+      hint: '室内外表示核对一致，人员工具全出清，红闪灯已撤除！'
+    });
+    showLiveFeedback('🧹 [工完场清] 工具全出清、双机双盒已加锁、红闪灯已撤除！', 'ok');
+    syncMaintSteps();
+    return true;
+  };
+
+  // Mount Maintenance UI: left cockpit + RIGHT job card docked beside AI Tutor (center 3D viewport gets full height!)
+  const maintUI = createMaintenanceUI(cockpitSlot, tutorSlot, MAINTENANCE_SCENARIOS, {
     onSelectScenario: (id) => loadMaintenanceScenario(id),
     onConfirmSafety: () => {
       maintEngine.getState().safetyConfirmed = true;
@@ -1454,6 +1540,7 @@ export function mountZdj9Trainer(container, options = {}) {
     },
     onToggleHintsHidden: () => setHintsHidden(!hintsHidden),
     onToggleBlindCard: () => setBlindCardMode(!blindCardMode),
+    onSiteCleanup: () => handleSiteCleanup(),
     onSetCamera: (k) => flyToPreset(k),
     onSubmit: () => {
       const result = maintEngine.evaluate();
@@ -1612,8 +1699,9 @@ export function mountZdj9Trainer(container, options = {}) {
     maintUI.setPowerState(true);
     maintUI.setToolActive('key');
     maintUI.setCableLidActive(false);
-    maintUI.setGaugeStatus('未插入试验垫块（C机 2mm锁闭/4mm不锁闭 · D机 6mm不锁闭）');
-    maintUI.setCrankStatus('手摇前必须先断开遮断器（🔒 遮断断电）');
+    maintUI.setCleanupDone(false);
+    maintUI.setGaugeStatus('未插入试验垫块（右键 3D 试验锤可快速取出）');
+    maintUI.setCrankStatus('手摇前须断开启动电遮断器（右键摇把可取出）');
     activeMaintTool = 'key';
     meter.setPowerState(true);
     meter.setRange('off');
@@ -1638,12 +1726,17 @@ export function mountZdj9Trainer(container, options = {}) {
     btnModeDiag.classList.toggle('is-active', !isMaint);
     btnModeMaint.classList.toggle('is-active', isMaint);
 
+    if (layoutEl) layoutEl.classList.toggle('is-maint-mode', isMaint);
     if (diagCockpitEl) diagCockpitEl.hidden = isMaint;
     if (diagCurveEl) diagCurveEl.hidden = isMaint;
+    curveSlot.hidden = isMaint;
     maintUI.setVisible(isMaint);
+    hideCtxMenu();
 
     if (isMaint) loadMaintenanceScenario(activeMaintScenario.id);
     else loadScenario(activeScenario.scenarioId);
+    handleResize();
+    setTimeout(handleResize, 30);
   }
 
   btnModeDiag.addEventListener('click', () => switchAppMode('diagnosis'));
@@ -1653,6 +1746,47 @@ export function mountZdj9Trainer(container, options = {}) {
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
   let downPos = { x: 0, y: 0 };
+  let rightDownPos = { x: 0, y: 0 };
+  const hideCtxMenu = () => { if (ctxMenuEl) ctxMenuEl.hidden = true; };
+  const openCtxMenuAt = (clientX, clientY, items) => {
+    if (!ctxMenuEl || !items.length) return;
+    const vr = viewportEl.getBoundingClientRect();
+    ctxMenuEl.innerHTML = items.map((it, i) => (
+      `<button type="button" class="trn-ctx-item ${it.danger ? 'is-danger' : ''}" data-ctx-idx="${i}" role="menuitem">${it.label}</button>`
+    )).join('');
+    ctxMenuEl.hidden = false;
+    const leftPx = Math.max(8, Math.min(vr.width - 210, clientX - vr.left));
+    const topPx = Math.max(8, Math.min(vr.height - items.length * 36 - 16, clientY - vr.top));
+    ctxMenuEl.style.left = `${leftPx}px`;
+    ctxMenuEl.style.top = `${topPx}px`;
+    ctxMenuEl.querySelectorAll('[data-ctx-idx]').forEach((btn) => {
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const item = items[Number(btn.dataset.ctxIdx)];
+        hideCtxMenu();
+        item?.action?.();
+      });
+    });
+  };
+  document.addEventListener('pointerdown', (e) => {
+    if (ctxMenuEl && !ctxMenuEl.hidden && !ctxMenuEl.contains(e.target)) hideCtxMenu();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') hideCtxMenu();
+  });
+  // Allow right-clicking the hand-crank floating panel to remove the crank
+  const hcWrap = viewportEl.querySelector('.trn-hand-crank');
+  if (hcWrap) {
+    hcWrap.addEventListener('contextmenu', (e) => {
+      if (!crankInserted) return;
+      e.preventDefault();
+      openCtxMenuAt(e.clientX, e.clientY, [
+        { label: '⏏ 取出手摇把并恢复启动电', danger: true, action: () => handleCrankAction('remove') },
+        { label: '↻ 摇向反位 (D→F)', action: () => startCrankDriveTo(1.0) },
+        { label: '↺ 摇回定位 (F→D)', action: () => startCrankDriveTo(0.0) }
+      ]);
+    });
+  }
   const getPointerNDC = (e) => {
     const r = renderer.domElement.getBoundingClientRect();
     pointer.x = ((e.clientX - r.left) / Math.max(1, r.width)) * 2 - 1;
@@ -1666,11 +1800,14 @@ export function mountZdj9Trainer(container, options = {}) {
         .filter((h) => {
           const pid = h.object.userData.maintPointId;
           if (!pid || h.object.userData.disabled) return false;
-          // Ignore side latch hitbox when lid is already OPEN and user isn't holding the key
+          // Ignore side latch hitbox when lid is already OPEN and user isn't holding the key;
+          // ignore internal Wago / forbidden oil zones unless holding the matching tool so gap picking stays unobstructed.
           if (activeMaintTool !== 'key') {
             if (pid === 'C_LID_LOCK' && zdj9.isLidOpen()) return false;
             if (pid === 'D_LID_LOCK' && bench.isDMachineLidOpen()) return false;
           }
+          if (activeMaintTool !== 'meter_287c' && (pid === 'C_INTERNAL_IND' || pid === 'D_INTERNAL_IND')) return false;
+          if (activeMaintTool !== 'oiler' && pid === 'LUBE_FORBIDDEN_ZONE') return false;
           return true;
         });
       if (mHits.length > 0) {
@@ -1723,7 +1860,41 @@ export function mountZdj9Trainer(container, options = {}) {
       renderer.domElement.style.cursor = 'grab';
     }
   });
-  renderer.domElement.addEventListener('pointerdown', (e) => { downPos = { x: e.clientX, y: e.clientY }; });
+  renderer.domElement.addEventListener('pointerdown', (e) => {
+    if (e.button === 2) rightDownPos = { x: e.clientX, y: e.clientY };
+    else downPos = { x: e.clientX, y: e.clientY };
+  });
+  renderer.domElement.addEventListener('contextmenu', (e) => {
+    if (appMode !== 'maintenance') return;
+    if (Math.hypot(e.clientX - rightDownPos.x, e.clientY - rightDownPos.y) > 8) return;
+    getPointerNDC(e);
+    raycaster.setFromCamera(pointer, camera);
+    const ctxMeshes = bench.getContextPickMeshes();
+    const ctxHits = raycaster.intersectObjects(ctxMeshes, false);
+    let kind = ctxHits[0]?.object?.userData?.contextTarget || null;
+    if (!kind) {
+      const mHits = raycaster.intersectObjects(bench.maintPickMeshes, false).filter((h) => !h.object.userData.disabled);
+      const pid = mHits[0]?.object?.userData?.maintPointId;
+      if (pid === 'HAND_CRANK_PORT' && crankInserted) kind = 'hand_crank';
+      else if (pid === 'GAUGE_24_POINT' && gaugeBlockMode !== 'none') kind = 'gauge_hammer';
+    }
+    if (kind === 'hand_crank' && crankInserted) {
+      e.preventDefault();
+      openCtxMenuAt(e.clientX, e.clientY, [
+        { label: '⏏ 取出手摇把并恢复启动电', danger: true, action: () => handleCrankAction('remove') },
+        { label: '↻ 摇向反位 (D→F)', action: () => startCrankDriveTo(1.0) },
+        { label: '↺ 摇回定位 (F→D)', action: () => startCrankDriveTo(0.0) }
+      ]);
+    } else if (kind === 'gauge_hammer' && gaugeBlockMode !== 'none') {
+      e.preventDefault();
+      openCtxMenuAt(e.clientX, e.clientY, [
+        { label: `⏏ 取出 ${gaugeBlockMode} 试验锤（恢复正常）`, danger: true, action: () => runGaugeTest('none') },
+        { label: '切换 2mm 试验锤(C机)', action: () => runGaugeTest('2mm') },
+        { label: '切换 4mm 试验锤(C机)', action: () => runGaugeTest('4mm') },
+        { label: '切换 6mm 试验锤(D机)', action: () => runGaugeTest('6mm') }
+      ]);
+    }
+  });
   renderer.domElement.addEventListener('pointerup', (e) => {
     if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 6) return;
     getPointerNDC(e);
@@ -1733,11 +1904,14 @@ export function mountZdj9Trainer(container, options = {}) {
         .filter((h) => {
           const pid = h.object.userData.maintPointId;
           if (!pid || h.object.userData.disabled) return false;
-          // Ignore side latch hitbox when lid is already OPEN and user isn't holding the key
+          // Ignore side latch hitbox when lid is already OPEN and user isn't holding the key;
+          // ignore internal Wago / forbidden oil zones unless holding the matching tool so gap picking stays unobstructed.
           if (activeMaintTool !== 'key') {
             if (pid === 'C_LID_LOCK' && zdj9.isLidOpen()) return false;
             if (pid === 'D_LID_LOCK' && bench.isDMachineLidOpen()) return false;
           }
+          if (activeMaintTool !== 'meter_287c' && (pid === 'C_INTERNAL_IND' || pid === 'D_INTERNAL_IND')) return false;
+          if (activeMaintTool !== 'oiler' && pid === 'LUBE_FORBIDDEN_ZONE') return false;
           return true;
         });
       if (mHits.length > 0) {
@@ -1885,6 +2059,17 @@ export function mountZdj9Trainer(container, options = {}) {
     setHintsHidden,
     isHintsHidden: () => hintsHidden,
     getMaintPointClientPos,
+    getContextTargetClientPos: (kind) => {
+      const wp = bench.getContextTargetWorldPos(kind);
+      if (!wp) return null;
+      const p = wp.clone().project(camera);
+      const r = renderer.domElement.getBoundingClientRect();
+      return {
+        x: r.left + (p.x * 0.5 + 0.5) * r.width,
+        y: r.top + (-p.y * 0.5 + 0.5) * r.height,
+        inView: p.z >= -1 && p.z <= 1
+      };
+    },
     getLidStates: () => ({
       cLidOpen: zdj9.isLidOpen(),
       dLidOpen: bench.isDMachineLidOpen(),

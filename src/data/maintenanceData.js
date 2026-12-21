@@ -79,12 +79,14 @@ export const RADIO_PROTOCOL_SCRIPTS = {
 };
 
 export const MAINTENANCE_STEPS = [
-  { key: 'safety', label: '联控确认与安全防护', points: 15 },
-  { key: 'cable_box', label: 'HZ-12 电缆盒与 287C 核查', points: 15 },
-  { key: 'bolts', label: '工电结合部与螺栓敲检', points: 15 },
-  { key: 'stroke_fit', label: '第0/0.5级 开程与密贴长度', points: 15 },
-  { key: 'gauge_24', label: '第1级 2/4mm 安全试验', points: 20 },
-  { key: 'crank_gap', label: '第2级手摇反弹与第4级缺口', points: 20 }
+  { key: 'safety', label: '联控确认与安全防护', points: 10 },
+  { key: 'cable_box', label: '开盖与表示电核查（机内/盒）', points: 15 },
+  { key: 'bolts', label: '工电结合部与螺栓敲检', points: 10 },
+  { key: 'stroke_fit', label: '第0/0.5级 开程与密贴长度', points: 10 },
+  { key: 'gauge_24', label: '第1级 2/4/6mm 安全试验', points: 15 },
+  { key: 'force_test', label: '第1.5级 摩擦转换力拉力测试', points: 10 },
+  { key: 'crank_gap', label: '第2级手摇反弹与第4级缺口', points: 15 },
+  { key: 'lube_clean', label: '注油养护与工完场清（加锁销点）', points: 15 }
 ];
 
 export const MAINTENANCE_RED_LINES = [
@@ -93,7 +95,8 @@ export const MAINTENANCE_RED_LINES = [
   { code: 'WRONG_METER_RANGE', penalty: 15, message: '带电状态下将 287C 万用表置于电阻/通断/二极管档测量' },
   { code: 'WRONG_TOOL_SAFETY', penalty: 15, message: '严禁使用金属塞尺或小手锤触碰电缆盒带电端子' },
   { code: 'PRIORITY_OUT_OF_ORDER', penalty: 10, message: '违反道岔调整优先级铁律：未完成第0级开程、第0.5级密贴长度及第1级 2/4mm 安全试验前，严禁提前核查或调整第4级表示缺口！' },
-  { code: 'FORCE_TEST_WITHOUT_CUTOFF', penalty: 15, message: '未断开安全开关遮断器即向尖轨间夹入 15mm 障碍物或安装拉力测试仪传感器！' }
+  { code: 'FORCE_TEST_WITHOUT_CUTOFF', penalty: 15, message: '未断开安全开关遮断器即向尖轨间夹入 15mm 障碍物或安装拉力测试仪传感器！' },
+  { code: 'OIL_ON_INSULATION', penalty: 15, message: '严禁对绝缘件、自动开闭器接点与干摩擦腔注油（防碳化短路及摩擦力失稳！）' }
 ];
 
 export const MAINTENANCE_SCENARIOS = [

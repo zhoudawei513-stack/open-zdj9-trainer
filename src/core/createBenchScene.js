@@ -938,6 +938,9 @@ export function createBenchScene(scene) {
   crossHammer.group.position.set(0.88, 1.055, -0.045);
   crossHammer.group.rotation.x = -0.48; // handle angled upward/outward cleanly above rail
   crossHammer.group.visible = false;
+  crossHammer.group.traverse((child) => {
+    if (child.isMesh) child.userData.contextTarget = 'gauge_hammer';
+  });
   benchGroup.add(crossHammer.group);
 
   // Authentic dog-leg bent-rod indication gap check gauge (Photo 3)
@@ -1110,9 +1113,15 @@ export function createBenchScene(scene) {
   addHitBox([0.18, 0.16, 0.16], [-0.61, 1.01, -0.045], 'FORCE_TEST_POINT', '摩擦力测力点 (FY-15K)');
   // Hand crank port
   addHitBox([0.22, 0.18, 0.22], [C_X - 0.205, 1.03, 0.90], 'HAND_CRANK_PORT', '手摇把插孔 (第2级反弹)');
-  // C-machine & D-machine Indication Gap windows (left half of each twin, non-overlapping!)
-  const gapCMesh = addHitBox([0.20, 0.24, 0.56], [C_X + 0.105, 1.00, 0.42], 'BP_GAP_CHECK', 'C机表示缺口 (2±0.5mm · 无挤脱器)');
-  const gapDMesh = addHitBox([0.20, 0.24, 0.56], [D_X + 0.105, 1.00, 0.42], 'GAP_D_CHECK', 'D机表示缺口 (4±1.5mm · 含挤脱器)');
+  // C-machine & D-machine Indication Gap windows (left-center half, non-overlapping with internal Wago terminal strips!)
+  const gapCMesh = addHitBox([0.15, 0.22, 0.54], [C_X + 0.10, 1.00, 0.42], 'BP_GAP_CHECK', 'C机表示缺口 (2±0.5mm · 无挤脱器)');
+  const gapDMesh = addHitBox([0.15, 0.22, 0.54], [D_X + 0.10, 1.00, 0.42], 'GAP_D_CHECK', 'D机表示缺口 (4±1.5mm · 含挤脱器)');
+  // Internal Wago indication voltage test points (measurable even when cutout switch is open!)
+  const cIntIndMesh = addHitBox([0.09, 0.18, 0.42], [C_X + 0.225, 0.99, 0.48], 'C_INTERNAL_IND', 'C机机内表示端子 (287C · 断遮断器可测)');
+  const dIntIndMesh = addHitBox([0.09, 0.18, 0.42], [D_X + 0.225, 0.99, 0.48], 'D_INTERNAL_IND', 'D机机内表示端子 (287C · 断遮断器可测)');
+  // Lubrication zones: external slide plates/rods (OK) vs internal insulation/dry clutch (FORBIDDEN!)
+  addHitBox([0.56, 0.08, 0.40], [0.20, 0.90, -0.36], 'LUBE_SLIDE_PLATES', '滑床板与杆系规范注油点 (油壶)');
+  const lubeForbiddenMesh = addHitBox([0.22, 0.18, 0.48], [C_X - 0.14, 0.99, 0.50], 'LUBE_FORBIDDEN_ZONE', '禁油区（绝缘件/开闭器/干摩擦腔）');
   // D-machine main body / 28kN trailing protector right half
   const dBodyMesh = addHitBox([0.30, 0.24, 0.68], [D_X - 0.14, 1.00, 0.48], 'D_MACHINE_CHECK', 'D机二牵主体 (含28kN挤脱器)');
   // Dynamic lid lock hitboxes (full top lid when closed; compact side latch when open)
@@ -1128,6 +1137,8 @@ export function createBenchScene(scene) {
     cLidLockMesh.scale.set(...cSize);
     registerMeta('C_LID_LOCK', cIsOpen ? 'C机机盖锁 (关盖)' : 'C机机盖 (需专用钥匙开盖)', cPos, cSize);
     gapCMesh.userData.disabled = !cIsOpen;
+    cIntIndMesh.userData.disabled = !cIsOpen;
+    lubeForbiddenMesh.userData.disabled = !cIsOpen;
 
     const dPos = dIsOpen ? [D_X + 0.31, 0.96, 0.50] : [D_X, 1.07, 0.50];
     const dSize = dIsOpen ? [0.08, 0.08, 0.14] : [0.60, 0.14, 0.78];
@@ -1135,6 +1146,7 @@ export function createBenchScene(scene) {
     dLidLockMesh.scale.set(...dSize);
     registerMeta('D_LID_LOCK', dIsOpen ? 'D机机盖锁 (关盖)' : 'D机机盖 (需专用钥匙开盖)', dPos, dSize);
     gapDMesh.userData.disabled = !dIsOpen;
+    dIntIndMesh.userData.disabled = !dIsOpen;
     dBodyMesh.userData.disabled = !dIsOpen;
   };
   syncLidHitboxes(false, false);
@@ -1240,8 +1252,43 @@ export function createBenchScene(scene) {
   benchGroup.add(anchorDLidLock);
 
   const anchorGapD = new THREE.Object3D();
-  anchorGapD.position.set(D_X + 0.105, 0.99, 0.24);
+  anchorGapD.position.set(D_X + 0.10, 0.99, 0.24);
   benchGroup.add(anchorGapD);
+
+  const anchorCIntInd = new THREE.Object3D();
+  anchorCIntInd.position.set(C_X + 0.225, 1.00, 0.48);
+  benchGroup.add(anchorCIntInd);
+
+  const anchorDIntInd = new THREE.Object3D();
+  anchorDIntInd.position.set(D_X + 0.225, 1.00, 0.48);
+  benchGroup.add(anchorDIntInd);
+
+  const anchorLubePlates = new THREE.Object3D();
+  anchorLubePlates.position.set(0.20, 0.95, -0.36);
+  benchGroup.add(anchorLubePlates);
+
+  const anchorLubeForbidden = new THREE.Object3D();
+  anchorLubeForbidden.position.set(C_X - 0.14, 1.02, 0.50);
+  benchGroup.add(anchorLubeForbidden);
+
+  const getContextPickMeshes = () => {
+    const list = [];
+    if (crossHammer.group.visible) {
+      crossHammer.group.traverse((c) => { if (c.isMesh) list.push(c); });
+    }
+    list.push(...zdj9.getHandCrankPickMeshes());
+    return list;
+  };
+
+  const getContextTargetWorldPos = (kind) => {
+    if (kind === 'hand_crank') return zdj9.getHandCrankWorldPos();
+    if (kind === 'gauge_hammer' && crossHammer.group.visible) {
+      const v = new THREE.Vector3(0, 0.01, 0.12);
+      crossHammer.group.localToWorld(v);
+      return v;
+    }
+    return null;
+  };
 
   const anchorForcePoint = new THREE.Object3D();
   anchorForcePoint.position.set(-0.56, 1.06, -0.05);
@@ -1285,6 +1332,11 @@ export function createBenchScene(scene) {
 
   const setCableBoxOpen = (open, target = 'C') => {
     const v = open ? 1.0 : 0.0;
+    const boxes = target === 'both' ? [cCableBox, dCableBox] : [target === 'D' ? dCableBox : cCableBox];
+    boxes.forEach((box) => {
+      if (box.keyAnim) box.keyAnim.active = false;
+      if (box.keyGroup) box.keyGroup.visible = false;
+    });
     if (target === 'both') {
       cBoxTargetOpen = v;
       dBoxTargetOpen = v;
@@ -1303,7 +1355,11 @@ export function createBenchScene(scene) {
     });
   };
 
-  const isCableBoxOpen = (target = 'C') => (target === 'D' ? dBoxTargetOpen > 0.5 : cBoxTargetOpen > 0.5);
+  const isCableBoxOpen = (target = 'C') => {
+    const box = target === 'D' ? dCableBox : cCableBox;
+    if (box.keyAnim && box.keyAnim.active) return Boolean(box.keyAnim.openTarget);
+    return target === 'D' ? dBoxTargetOpen > 0.5 : cBoxTargetOpen > 0.5;
+  };
 
   const setDMachineLidOpen = (open) => {
     zdj9D.setStructuralMode(open ? 'openLid' : 'closed');
@@ -1315,7 +1371,7 @@ export function createBenchScene(scene) {
   const triggerMachineKey = (machine = 'C', openTarget) => {
     const target = machine === 'D' ? zdj9D : zdj9;
     const nextOpen = target.triggerKeyAction(openTarget);
-    syncLidHitboxes(machine === 'C' ? nextOpen : zdj9.isLidOpen(), machine === 'D' ? nextOpen : zdj9D.isLidOpen());
+    syncLidHitboxes(zdj9.isLidOpen(), zdj9D.isLidOpen());
     return nextOpen;
   };
 
@@ -1374,6 +1430,10 @@ export function createBenchScene(scene) {
       { id: 'D_LID_LOCK', label: 'D机机盖锁[钥匙]', toolHint: 'key', worldPos: readPos(anchorDLidLock) },
       { id: 'CABLE_BOX_XB', label: 'C机 HZ-12 电缆盒', toolHint: 'meter_287c', worldPos: readPos(anchorCableBox) },
       { id: 'D_CABLE_BOX_XB', label: 'D机 HZ-12 电缆盒', toolHint: 'meter_287c', worldPos: readPos(anchorDCableBox) },
+      { id: 'C_INTERNAL_IND', label: 'C机机内表示端子[287C]', toolHint: 'meter_287c', worldPos: readPos(anchorCIntInd) },
+      { id: 'D_INTERNAL_IND', label: 'D机机内表示端子[287C]', toolHint: 'meter_287c', worldPos: readPos(anchorDIntInd) },
+      { id: 'LUBE_SLIDE_PLATES', label: '滑床板与杆系注油点', toolHint: 'oiler', worldPos: readPos(anchorLubePlates) },
+      { id: 'LUBE_FORBIDDEN_ZONE', label: '禁油区(绝缘/接点/干腔)', toolHint: 'oiler', worldPos: readPos(anchorLubeForbidden) },
       { id: 'BOLT_MOUNT_FOOT', label: '转辙机安装螺栓', toolHint: 'hammer', worldPos: zdj9.getMaintenanceLocalAnchor('BOLT_MOUNT_FOOT') },
       { id: 'BOLT_HANGING_IRON', label: '钢枕吊铁螺栓', toolHint: 'hammer', worldPos: readPos(anchorHangingBolt) },
       { id: 'RAIL_FIT_CHECK', label: '开程与密贴长度[0/0.5级]', toolHint: 'feeler', worldPos: readPos(anchorRailFit) },
@@ -1514,6 +1574,8 @@ export function createBenchScene(scene) {
     setSteelRulerState,
     setForceRigState,
     maintPickMeshes,
+    getContextPickMeshes,
+    getContextTargetWorldPos,
     setHoverHighlight,
     setActiveToolTargets,
     pulseOperatedPoint,

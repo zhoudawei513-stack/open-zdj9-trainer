@@ -249,8 +249,22 @@ if (!t7OpenDc.includes('0.0 V DC')) {
   throw new Error(`Expected T7 open-circuit indication 0.0 V DC, got: ${t7OpenDc}`);
 }
 
-// Switch power OFF via cutout switch -> safely measure Ohm/Cont on SW_IND_CONTACT -> OL
+// Switch cutout OFF -> V8 Check 1a: start power 380V drops to 0.0 V, BUT indication voltage stays LIVE (110.2 V AC)!
 await page.click('#trn-btn-power');
+await page.click('.m287-range-btn[data-range="v_ac"]');
+await page.click('.trn-tp-pin[data-point-id="TERM_IND_X1_X3"]');
+await page.waitForTimeout(150);
+const t7PowerOffIndAc = await page.textContent('#m287-val');
+if (!t7PowerOffIndAc.includes('110.2')) {
+  throw new Error(`Expected indication AC 110.2V even with cutout OPEN, got: ${t7PowerOffIndAc}`);
+}
+await page.click('.trn-tp-pin[data-point-id="TERM_POWER_X1_X2"]');
+await page.waitForTimeout(150);
+const t7PowerOffStartAc = await page.textContent('#m287-val');
+if (!t7PowerOffStartAc.includes('0.0')) {
+  throw new Error(`Expected start power 0.0V when cutout OPEN, got: ${t7PowerOffStartAc}`);
+}
+// Now safely measure Ohm/Cont on SW_IND_CONTACT -> OL
 await page.click('.m287-range-btn[data-range="cont"]');
 await page.click('.trn-tp-pin[data-point-id="SW_IND_CONTACT"]');
 await page.waitForTimeout(200);
@@ -288,6 +302,15 @@ if (mntCleanPins !== 0 || mntInitBlindCard !== 0) {
   throw new Error(`Expected clean Maintenance view: 0 pins (${mntCleanPins}) & unblurred job card (${mntInitBlindCard})`);
 }
 await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_v6_default_clean.png') });
+// V8 Check 2: Right-docked job card side-by-side with AI Tutor + full-height center 3D viewport!
+const curveHidden = !(await page.isVisible('#trn-curve-slot'));
+const vpBox = await page.locator('#trn-viewport').boundingBox();
+const jobBox = await page.locator('.mnt-jobcard').boundingBox();
+const tutorBox = await page.locator('.trn-tutor-panel').boundingBox();
+if (!curveHidden || !vpBox || vpBox.height < 780 || !jobBox || !tutorBox || (jobBox.x + jobBox.width) > (tutorBox.x + 2)) {
+  throw new Error(`Right-dock layout check failed: curveHidden=${curveHidden}, vpH=${vpBox?.height}, job=${JSON.stringify(jobBox)}, tutor=${JSON.stringify(tutorBox)}`);
+}
+await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_v8_right_dock_layout.png') });
 // Re-enable pins for sequential scripted workflow checks
 await page.click('#trn-btn-toggle-pins');
 await page.waitForTimeout(200);
@@ -319,7 +342,9 @@ const gateLidMsg = await page.textContent('#trn-live-feedback');
 if (!gateLidMsg.includes('未开') && !gateLidMsg.includes('专用钥匙')) {
   throw new Error(`Expected closed-lid gap block, got: ${gateLidMsg}`);
 }
-// 2d) Unlock C lid with 3D signal key & capture animation screenshot!
+// 2d) Hide pins so real 3D canvas click hits C_LID_LOCK directly, unlock with 3D signal key & capture animation screenshot!
+await page.click('#trn-btn-toggle-pins');
+await page.waitForTimeout(150);
 await page.click('[data-mnt-tool="key"]');
 const cKeyPos = await page.evaluate(() => window.__OPEN_ZDJ9_TRAINER__.getMaintPointClientPos('C_LID_LOCK'));
 await page.mouse.click(cKeyPos.x, cKeyPos.y);
@@ -330,6 +355,8 @@ const afterCKey = await page.evaluate(() => window.__OPEN_ZDJ9_TRAINER__.getLidS
 if (!afterCKey.cLidOpen) {
   throw new Error(`Expected C lid OPEN after key unlock, got: ${JSON.stringify(afterCKey)}`);
 }
+await page.click('#trn-btn-toggle-pins');
+await page.waitForTimeout(150);
 
 // E1) Verify Priority Out-of-Order Guard: clicking Level 4 gap (now unlocked!) BEFORE Levels 0/0.5/1 triggers warning
 await page.click('[data-mnt-tool="feeler"]');
@@ -351,15 +378,26 @@ await page.click('#mnt-btn-machine-lid');
 await page.click('#mnt-btn-cable-lid');
 await page.waitForTimeout(1050);
 
-// Step 2: Measure HZ-12 Cable box with 287C (51.9 V AC in HAZ scenario)
+// Step 2: V8 Check 1b — Cutout OPEN still measures indication voltage at BOTH Cable Box & Internal Wago!
+await page.click('#mnt-btn-power'); // Cut start power OFF
 await page.click('[data-mnt-tool="meter_287c"]');
 await page.click('.m287-range-btn[data-range="v_ac"]');
 await page.click('.trn-tp-pin[data-point-id="CABLE_BOX_XB"]');
-await page.waitForTimeout(900);
+await page.waitForTimeout(700);
 const cbVac = await page.textContent('#m287-val');
 if (!cbVac.includes('51.9')) {
-  throw new Error(`Expected MAINT-HAZ-02 HZ-12 cable box 51.9 V AC, got: ${cbVac}`);
+  throw new Error(`Expected MAINT-HAZ-02 HZ-12 cable box 51.9 V AC (even with cutout OPEN), got: ${cbVac}`);
 }
+// Return camera to C-machine inside view so internal indication terminal pin is visible!
+await page.click('[data-mnt-cam="top_inside"]');
+await page.waitForTimeout(750);
+await page.click('.trn-tp-pin[data-point-id="C_INTERNAL_IND"]');
+await page.waitForTimeout(350);
+const intVac = await page.textContent('#m287-val');
+if (!intVac.includes('51.9')) {
+  throw new Error(`Expected MAINT-HAZ-02 C internal indication 51.9 V AC (even with cutout OPEN), got: ${intVac}`);
+}
+await page.click('#mnt-btn-power'); // Restore start power for later electric tests
 await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_hz12_cablebox.png') });
 
 // Capture 4-rod internal-locking linkage close-up
@@ -407,10 +445,36 @@ const gauge4Txt = await page.textContent('#mnt-gauge-status');
 if (!gauge4Txt.includes('4 mm') || !gauge4Txt.includes('未锁闭') || !gauge4Txt.includes('启动片仍在动作板上')) {
   throw new Error(`Expected 4mm non-lock result with 启动片仍在动作板上, got: ${gauge4Txt}`);
 }
-await page.click('#mnt-btn-test-clear');
+// V8 Check 3a: Right-click 3D 4mm hammer to remove it via context menu!
+await page.evaluate(() => window.__OPEN_ZDJ9_TRAINER__.flyToPreset('hammer_closeup'));
+await page.waitForTimeout(800);
+const hammerPos = await page.evaluate(() => window.__OPEN_ZDJ9_TRAINER__.getContextTargetClientPos('gauge_hammer'));
+if (!hammerPos || !hammerPos.inView) {
+  throw new Error(`Expected 3D test hammer in view for right-click: ${JSON.stringify(hammerPos)}`);
+}
+await page.mouse.click(hammerPos.x, hammerPos.y, { button: 'right' });
+await page.waitForTimeout(200);
+const ctxHammerText = await page.textContent('#trn-ctx-menu');
+if (!ctxHammerText.includes('取出 4mm 试验锤')) {
+  throw new Error(`Expected right-click menu to remove 4mm hammer, got: ${ctxHammerText}`);
+}
+await page.click('#trn-ctx-menu .trn-ctx-item.is-danger');
+await page.waitForTimeout(200);
 
-// Step 6a: Cut off power -> insert hand crank -> bidirectional drive (D->F) -> check rebound (48°) -> remove & restore
+// Step 5b: Level 1.5 FY-15K Force Test (mandatory in all 8-step scenarios!)
+await page.click('[data-mnt-tool="force_gauge"]');
+await page.waitForTimeout(400);
+await page.click('[data-fm-machine="C"]');
 await page.click('#mnt-btn-power');
+await page.click('#fm-btn-insert');
+await page.click('#mnt-btn-power');
+await page.click('#fm-btn-fwd');
+await page.click('#fm-btn-rev');
+await page.click('#fm-btn-clear');
+
+// Step 6a: Cut off power -> insert hand crank -> bidirectional drive (D->F) -> check rebound (48°) -> RIGHT-CLICK remove!
+await page.click('#mnt-btn-power');
+await page.click('[data-mnt-tool="crank"]');
 await page.click('#mnt-btn-crank-in');
 await page.waitForTimeout(700);
 await page.click('#hc-btn-to-rev');
@@ -420,7 +484,16 @@ if (!crankTxt.includes('48°')) {
   throw new Error(`Expected 48° tight rebound warning, got: ${crankTxt}`);
 }
 await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_maint_crank.png') });
-await page.click('#hc-btn-remove');
+// V8 Check 3b: Right-click hand crank HUD/3D crank to open context menu and remove crank!
+const hcBox = await page.locator('.trn-hand-crank').boundingBox();
+await page.mouse.click(hcBox.x + 80, hcBox.y + 18, { button: 'right' });
+await page.waitForTimeout(200);
+const ctxCrankText = await page.textContent('#trn-ctx-menu');
+if (!ctxCrankText.includes('取出手摇把')) {
+  throw new Error(`Expected right-click menu to remove hand crank, got: ${ctxCrankText}`);
+}
+await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_v8_rightclick_menu.png') });
+await page.click('#trn-ctx-menu .trn-ctx-item.is-danger');
 await page.waitForTimeout(250);
 
 // Step 6b: Now Level 4 gap check is ALLOWED (Levels 0-2 complete!) -> Interactive Gap Gauge!
@@ -437,6 +510,16 @@ await page.click('#gg-btn-confirm');
 await page.waitForTimeout(200);
 await page.click('#gg-btn-exit');
 await page.waitForTimeout(300);
+
+// Step 8: Lubricate external slide plates/rods, lock all lids & boxes, then Site Cleanup!
+await page.click('[data-mnt-tool="oiler"]');
+await page.click('.trn-tp-pin[data-point-id="LUBE_SLIDE_PLATES"]');
+await page.waitForTimeout(200);
+await page.click('#mnt-btn-machine-lid'); // close C & D lids
+await page.click('#mnt-btn-cable-lid');   // close C & D cable boxes
+await page.waitForTimeout(950);
+await page.click('#mnt-btn-cleanup');
+await page.waitForTimeout(250);
 
 const maintPct = await page.textContent('#mnt-pct');
 if (maintPct !== '100%') {
@@ -472,6 +555,16 @@ await page.click('[data-mnt-tool="gauge_24"]');
 await page.click('#mnt-btn-test-2mm');
 await page.click('#mnt-btn-test-4mm');
 await page.click('#mnt-btn-test-clear');
+// Step 5b: Level 1.5 FY-15K Force Test
+await page.click('[data-mnt-tool="force_gauge"]');
+await page.waitForTimeout(300);
+await page.click('[data-fm-machine="C"]');
+await page.click('#mnt-btn-power');
+await page.click('#fm-btn-insert');
+await page.click('#mnt-btn-power');
+await page.click('#fm-btn-fwd');
+await page.click('#fm-btn-rev');
+await page.click('#fm-btn-clear');
 await page.click('#mnt-btn-power');
 await page.click('[data-mnt-tool="crank"]');
 await page.click('#mnt-btn-crank-in');
@@ -523,6 +616,14 @@ await page.click('#gg-btn-adjust'); // Execute 4-step adjustment + 3-cycle/2-4mm
 await page.waitForTimeout(250);
 await page.click('#gg-btn-exit');
 await page.waitForTimeout(300);
+// Step 8: Lubricate external slide plates, close all lids/boxes & site cleanup!
+await page.click('[data-mnt-tool="oiler"]');
+await page.click('.trn-tp-pin[data-point-id="LUBE_SLIDE_PLATES"]');
+await page.click('#mnt-btn-machine-lid');
+await page.click('#mnt-btn-cable-lid');
+await page.waitForTimeout(950);
+await page.click('#mnt-btn-cleanup');
+await page.waitForTimeout(200);
 const prioPct = await page.textContent('#mnt-pct');
 if (prioPct !== '100%') {
   throw new Error(`Expected 100% completion on MAINT-PRIO-03, got: ${prioPct}`);
@@ -554,6 +655,19 @@ const fmErrVal = await page.textContent('#fm-val');
 const fmRedline = await page.textContent('#mnt-redline-banner');
 if (!fmErrVal.includes('ERR') || !fmRedline.includes('15mm')) {
   throw new Error(`Expected ERR! and 15mm cutout warning, got val=${fmErrVal}, banner=${fmRedline}`);
+}
+
+// V8 Check 4b: Verify OIL_ON_INSULATION red-line penalty when applying oil inside C machine!
+await page.click('#mnt-btn-machine-lid');
+await page.waitForTimeout(1200);
+await page.click('[data-mnt-cam="top_inside"]');
+await page.waitForTimeout(750);
+await page.click('[data-mnt-tool="oiler"]');
+await page.click('.trn-tp-pin[data-point-id="LUBE_FORBIDDEN_ZONE"]');
+await page.waitForTimeout(200);
+const oilRedline = await page.textContent('#mnt-redline-banner');
+if (!oilRedline.includes('禁') && !oilRedline.includes('绝缘')) {
+  throw new Error(`Expected OIL_ON_INSULATION red-line warning, got: ${oilRedline}`);
 }
 
 // G3) Reload MAINT-D-FORCE-04 cleanly for zero-penalty full run
@@ -676,6 +790,16 @@ await page.waitForTimeout(200);
 await page.click('#gg-btn-exit');
 await page.waitForTimeout(300);
 
+// Step 8: Lubricate external slide plates, close all lids/boxes & site cleanup!
+await page.click('[data-mnt-tool="oiler"]');
+await page.click('.trn-tp-pin[data-point-id="LUBE_SLIDE_PLATES"]');
+await page.click('#mnt-btn-machine-lid');
+await page.click('#mnt-btn-cable-lid');
+await page.waitForTimeout(950);
+await page.click('#mnt-btn-cleanup');
+await page.waitForTimeout(250);
+await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_v8_8steps_complete.png') });
+
 const forcePct = await page.textContent('#mnt-pct');
 if (forcePct !== '100%') {
   throw new Error(`Expected 100% completion on MAINT-D-FORCE-04, got: ${forcePct}`);
@@ -704,7 +828,9 @@ if (hasBlindClass !== 1) {
 await page.click('#mnt-btn-blind-card');
 await page.waitForTimeout(150);
 
-// H2) REAL 3D canvas raycast click on C-machine gap (with 0 visible .trn-tp-pin!)
+// H2) REAL 3D canvas raycast click on C-machine gap (with 0 visible .trn-tp-pin!) — reopen C & D lids first
+await page.click('#mnt-btn-machine-lid');
+await page.waitForTimeout(950);
 await page.click('[data-mnt-cam="overview"]');
 await page.waitForTimeout(850);
 await page.click('[data-mnt-tool="feeler"]');
@@ -830,6 +956,11 @@ console.log(JSON.stringify({
   defaultClosedLidVerified: true,
   toolGatingVerified: true,
   handCrankSyncVerified: true,
+  indicationPowerOffVerified: true,
+  internalIndVerified: true,
+  rightClickRemoveVerified: true,
+  rightDockLayoutVerified: true,
+  lubeAndCleanupVerified: true,
   gapGaugeCDVerified: true,
   steelRulerVerified: true,
   backMode
