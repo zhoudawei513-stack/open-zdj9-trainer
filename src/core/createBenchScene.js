@@ -74,8 +74,8 @@ export const CAMERA_PRESETS = {
   },
   crank: {
     label: '手摇孔',
-    pos: [-1.74, 1.26, 0.32],
-    target: [-0.90, 1.01, 0.32]
+    pos: [-1.55, 1.72, 1.38],
+    target: [-0.28, 0.96, 0.46]
   },
   stroke_c_macro: {
     label: '一牵开程特写',
@@ -664,6 +664,26 @@ export function createBenchScene(scene) {
     keyHole.position.set(0, 0.125, hzD / 2 + 0.040);
     group.add(keyHole);
 
+    // 3D T-handle signal key for HZ-12 cable box lock
+    const keyGroup = new THREE.Group();
+    keyGroup.position.set(0, 0.125, hzD / 2 + 0.115);
+    keyGroup.visible = false;
+    const kShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.072, 10), cbSilverMat);
+    kShaft.rotation.x = Math.PI / 2;
+    kShaft.position.z = -0.028;
+    keyGroup.add(kShaft);
+    const kBit = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.008, 0.016), new THREE.MeshStandardMaterial({ color: 0xd4a442, metalness: 0.88, roughness: 0.24 }));
+    kBit.position.z = -0.064;
+    keyGroup.add(kBit);
+    const kBar = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.068, 10), cbSilverMat);
+    kBar.rotation.z = Math.PI / 2;
+    kBar.position.z = 0.008;
+    keyGroup.add(kBar);
+    const kTag = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.024, 0.005), new THREE.MeshStandardMaterial({ color: 0xf2c935, roughness: 0.35 }));
+    kTag.position.set(0.018, -0.018, 0.008);
+    keyGroup.add(kTag);
+    group.add(keyGroup);
+
     const groundBar = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.014, 0.19), cbSilverMat);
     groundBar.position.set(-hzW / 2 + hzT + 0.014, 0.048, 0);
     group.add(groundBar);
@@ -758,7 +778,7 @@ export function createBenchScene(scene) {
       lidPivot.add(ribX);
     });
 
-    return { group, lidPivot };
+    return { group, lidPivot, keyGroup, keyAnim: { active: false, phase: 0, openTarget: true, flipped: false } };
   };
 
   // Dedicated HZ-12 box for C-machine
@@ -1064,11 +1084,13 @@ export function createBenchScene(scene) {
     const hb = new THREE.Mesh(new THREE.BoxGeometry(...size), invisMat);
     hb.position.set(...pos);
     hb.userData.maintPointId = pointId;
+    hb.userData.disabled = false;
     benchGroup.add(hb);
     maintPickMeshes.push(hb);
     if (recordAsPrimary || !maintPickMeta.has(pointId)) {
       registerMeta(pointId, label, pos, size);
     }
+    return hb;
   };
   // Hanging iron bolt generous clamp hitboxes
   addHitBox([0.20, 0.10, 0.16], [C_X - 0.25, 0.87, -0.02], 'BOLT_HANGING_IRON', '钢枕吊铁螺栓', false);
@@ -1089,37 +1111,117 @@ export function createBenchScene(scene) {
   // Hand crank port
   addHitBox([0.22, 0.18, 0.22], [C_X - 0.205, 1.03, 0.90], 'HAND_CRANK_PORT', '手摇把插孔 (第2级反弹)');
   // C-machine & D-machine Indication Gap windows (left half of each twin, non-overlapping!)
-  addHitBox([0.20, 0.24, 0.56], [C_X + 0.105, 1.00, 0.42], 'BP_GAP_CHECK', 'C机表示缺口 (2±0.5mm · 无挤脱器)');
-  addHitBox([0.20, 0.24, 0.56], [D_X + 0.105, 1.00, 0.42], 'GAP_D_CHECK', 'D机表示缺口 (4±1.5mm · 含挤脱器)');
+  const gapCMesh = addHitBox([0.20, 0.24, 0.56], [C_X + 0.105, 1.00, 0.42], 'BP_GAP_CHECK', 'C机表示缺口 (2±0.5mm · 无挤脱器)');
+  const gapDMesh = addHitBox([0.20, 0.24, 0.56], [D_X + 0.105, 1.00, 0.42], 'GAP_D_CHECK', 'D机表示缺口 (4±1.5mm · 含挤脱器)');
   // D-machine main body / 28kN trailing protector right half
-  addHitBox([0.30, 0.24, 0.68], [D_X - 0.14, 1.00, 0.48], 'D_MACHINE_CHECK', 'D机二牵主体 (含28kN挤脱器)');
+  const dBodyMesh = addHitBox([0.30, 0.24, 0.68], [D_X - 0.14, 1.00, 0.48], 'D_MACHINE_CHECK', 'D机二牵主体 (含28kN挤脱器)');
+  // Dynamic lid lock hitboxes (full top lid when closed; compact side latch when open)
+  const cLidLockMesh = addHitBox([1, 1, 1], [C_X, 1.07, 0.50], 'C_LID_LOCK', 'C机机盖锁 (需专用钥匙)');
+  const dLidLockMesh = addHitBox([1, 1, 1], [D_X, 1.07, 0.50], 'D_LID_LOCK', 'D机机盖锁 (需专用钥匙)');
 
-  // 3D luminous hover highlight box (visible when hovering physical parts with labels hidden)
+  const syncLidHitboxes = (cOpen, dOpen) => {
+    const cIsOpen = Boolean(cOpen);
+    const dIsOpen = Boolean(dOpen);
+    const cPos = cIsOpen ? [C_X + 0.31, 0.96, 0.50] : [C_X, 1.07, 0.50];
+    const cSize = cIsOpen ? [0.08, 0.08, 0.14] : [0.60, 0.14, 0.78];
+    cLidLockMesh.position.set(...cPos);
+    cLidLockMesh.scale.set(...cSize);
+    registerMeta('C_LID_LOCK', cIsOpen ? 'C机机盖锁 (关盖)' : 'C机机盖 (需专用钥匙开盖)', cPos, cSize);
+    gapCMesh.userData.disabled = !cIsOpen;
+
+    const dPos = dIsOpen ? [D_X + 0.31, 0.96, 0.50] : [D_X, 1.07, 0.50];
+    const dSize = dIsOpen ? [0.08, 0.08, 0.14] : [0.60, 0.14, 0.78];
+    dLidLockMesh.position.set(...dPos);
+    dLidLockMesh.scale.set(...dSize);
+    registerMeta('D_LID_LOCK', dIsOpen ? 'D机机盖锁 (关盖)' : 'D机机盖 (需专用钥匙开盖)', dPos, dSize);
+    gapDMesh.userData.disabled = !dIsOpen;
+    dBodyMesh.userData.disabled = !dIsOpen;
+  };
+  syncLidHitboxes(false, false);
+
+  // 3D luminous hover highlight box (only shown for VALID tool-matched parts!)
   const hoverOutlineGroup = new THREE.Group();
   hoverOutlineGroup.visible = false;
   const hoverFillMesh = new THREE.Mesh(
     new THREE.BoxGeometry(1, 1, 1),
-    new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.18, depthWrite: false })
+    new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.20, depthWrite: false })
   );
   const hoverEdgeMesh = new THREE.LineSegments(
     new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)),
-    new THREE.LineBasicMaterial({ color: 0xf5c662, transparent: true, opacity: 0.92 })
+    new THREE.LineBasicMaterial({ color: 0xf5c662, transparent: true, opacity: 0.96 })
   );
   hoverOutlineGroup.add(hoverFillMesh);
   hoverOutlineGroup.add(hoverEdgeMesh);
   benchGroup.add(hoverOutlineGroup);
 
-  const setHoverHighlight = (pointId) => {
+  // Pool of subtle pulsing guide rings highlighting active tool's valid targets
+  const toolRingPool = [];
+  for (let i = 0; i < 6; i++) {
+    const rg = new THREE.Group();
+    rg.visible = false;
+    const edge = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)),
+      new THREE.LineBasicMaterial({ color: 0x48d8ff, transparent: true, opacity: 0.55 })
+    );
+    rg.add(edge);
+    benchGroup.add(rg);
+    toolRingPool.push({ group: rg, mat: edge.material });
+  }
+
+  let activeToolTargetIds = [];
+  const setActiveToolTargets = (pointIds = []) => {
+    activeToolTargetIds = Array.isArray(pointIds) ? pointIds : [];
+    toolRingPool.forEach((entry, idx) => {
+      const pid = activeToolTargetIds[idx];
+      const meta = pid ? maintPickMeta.get(pid) : null;
+      if (!meta) {
+        entry.group.visible = false;
+        return;
+      }
+      entry.group.visible = true;
+      entry.group.position.set(...meta.pos);
+      entry.group.scale.set(meta.size[0] + 0.012, meta.size[1] + 0.012, meta.size[2] + 0.012);
+    });
+  };
+
+  // Brief bright confirmation pulse when an operation executes on a 3D point
+  let opPulseTimer = 0.0;
+  const opPulseGroup = new THREE.Group();
+  opPulseGroup.visible = false;
+  const opPulseFill = new THREE.Mesh(
+    new THREE.BoxGeometry(1, 1, 1),
+    new THREE.MeshBasicMaterial({ color: 0x64f0a8, transparent: true, opacity: 0.34, depthWrite: false })
+  );
+  const opPulseEdge = new THREE.LineSegments(
+    new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)),
+    new THREE.LineBasicMaterial({ color: 0x64f0a8, transparent: true, opacity: 1.0 })
+  );
+  opPulseGroup.add(opPulseFill);
+  opPulseGroup.add(opPulseEdge);
+  benchGroup.add(opPulseGroup);
+
+  const pulseOperatedPoint = (pointId) => {
     const meta = pointId ? maintPickMeta.get(pointId) : null;
-    if (!meta) {
+    if (!meta) return;
+    opPulseTimer = 0.75;
+    opPulseGroup.visible = true;
+    opPulseGroup.position.set(...meta.pos);
+    opPulseGroup.scale.set(meta.size[0] + 0.035, meta.size[1] + 0.035, meta.size[2] + 0.035);
+  };
+
+  const setHoverHighlight = (pointId, mode = 'valid') => {
+    const meta = pointId ? maintPickMeta.get(pointId) : null;
+    if (!meta || mode !== 'valid') {
       hoverOutlineGroup.visible = false;
-      return null;
+      return meta || null;
     }
     hoverOutlineGroup.visible = true;
     hoverOutlineGroup.position.set(...meta.pos);
-    hoverOutlineGroup.scale.set(meta.size[0] + 0.02, meta.size[1] + 0.02, meta.size[2] + 0.02);
+    hoverOutlineGroup.scale.set(meta.size[0] + 0.022, meta.size[1] + 0.022, meta.size[2] + 0.022);
     return meta;
   };
+
+  const getMaintPointMeta = (pointId) => maintPickMeta.get(pointId) || null;
 
   const getMaintPointWorldPos = (pointId) => {
     const meta = maintPickMeta.get(pointId);
@@ -1128,6 +1230,14 @@ export function createBenchScene(scene) {
     benchGroup.localToWorld(v);
     return v;
   };
+
+  const anchorCLidLock = new THREE.Object3D();
+  anchorCLidLock.position.set(C_X + 0.30, 1.06, 0.50);
+  benchGroup.add(anchorCLidLock);
+
+  const anchorDLidLock = new THREE.Object3D();
+  anchorDLidLock.position.set(D_X + 0.30, 1.06, 0.50);
+  benchGroup.add(anchorDLidLock);
 
   const anchorGapD = new THREE.Object3D();
   anchorGapD.position.set(D_X + 0.105, 0.99, 0.24);
@@ -1185,10 +1295,28 @@ export function createBenchScene(scene) {
     }
   };
 
+  const triggerCableBoxKey = (target = 'C', open = true) => {
+    const boxes = target === 'both' ? [cCableBox, dCableBox] : [target === 'D' ? dCableBox : cCableBox];
+    boxes.forEach((box) => {
+      box.keyAnim = { active: true, phase: 0, openTarget: Boolean(open), flipped: false };
+      box.keyGroup.visible = true;
+    });
+  };
+
   const isCableBoxOpen = (target = 'C') => (target === 'D' ? dBoxTargetOpen > 0.5 : cBoxTargetOpen > 0.5);
 
   const setDMachineLidOpen = (open) => {
     zdj9D.setStructuralMode(open ? 'openLid' : 'closed');
+    syncLidHitboxes(zdj9.isLidOpen(), Boolean(open));
+  };
+
+  const isDMachineLidOpen = () => zdj9D.isLidOpen();
+
+  const triggerMachineKey = (machine = 'C', openTarget) => {
+    const target = machine === 'D' ? zdj9D : zdj9;
+    const nextOpen = target.triggerKeyAction(openTarget);
+    syncLidHitboxes(machine === 'C' ? nextOpen : zdj9.isLidOpen(), machine === 'D' ? nextOpen : zdj9D.isLidOpen());
+    return nextOpen;
   };
 
   const setSafetyBeaconActive = (active) => { safetyBeaconActive = Boolean(active); };
@@ -1242,6 +1370,8 @@ export function createBenchScene(scene) {
     const diagTps = zdj9.getTestPointWorldAnchors();
     const gapAnchor = diagTps.find((t) => t.id === 'BP_GAP_CHECK')?.worldPos || new THREE.Vector3();
     return [
+      { id: 'C_LID_LOCK', label: 'C机机盖锁[钥匙]', toolHint: 'key', worldPos: readPos(anchorCLidLock) },
+      { id: 'D_LID_LOCK', label: 'D机机盖锁[钥匙]', toolHint: 'key', worldPos: readPos(anchorDLidLock) },
       { id: 'CABLE_BOX_XB', label: 'C机 HZ-12 电缆盒', toolHint: 'meter_287c', worldPos: readPos(anchorCableBox) },
       { id: 'D_CABLE_BOX_XB', label: 'D机 HZ-12 电缆盒', toolHint: 'meter_287c', worldPos: readPos(anchorDCableBox) },
       { id: 'BOLT_MOUNT_FOOT', label: '转辙机安装螺栓', toolHint: 'hammer', worldPos: zdj9.getMaintenanceLocalAnchor('BOLT_MOUNT_FOOT') },
@@ -1268,6 +1398,55 @@ export function createBenchScene(scene) {
 
     dBoxCurOpen += (dBoxTargetOpen - dBoxCurOpen) * Math.min(1, dt * 6.5);
     dCableBox.lidPivot.rotation.x = -1.92 * dBoxCurOpen;
+
+    // 3D signal key insertion/turn animation for both HZ-12 cable boxes
+    [
+      { box: cCableBox, setTarget: (v) => { cBoxTargetOpen = v; } },
+      { box: dCableBox, setTarget: (v) => { dBoxTargetOpen = v; } }
+    ].forEach(({ box, setTarget }) => {
+      const ka = box.keyAnim;
+      if (!ka.active) return;
+      ka.phase += dt / 0.80;
+      const kp = Math.min(1, ka.phase);
+      const zOut = 0.28 / 2 + 0.115;
+      const zIn = 0.28 / 2 + 0.056;
+      if (kp < 0.28) {
+        const t = kp / 0.28;
+        box.keyGroup.position.z = THREE.MathUtils.lerp(zOut, zIn, t);
+        box.keyGroup.rotation.z = 0;
+      } else if (kp < 0.62) {
+        const t = (kp - 0.28) / 0.34;
+        box.keyGroup.position.z = zIn;
+        box.keyGroup.rotation.z = (ka.openTarget ? 1 : -1) * t * (Math.PI / 2);
+        if (!ka.flipped && t >= 0.45) {
+          ka.flipped = true;
+          setTarget(ka.openTarget ? 1.0 : 0.0);
+        }
+      } else if (kp < 1.0) {
+        const t = (kp - 0.62) / 0.38;
+        box.keyGroup.position.z = THREE.MathUtils.lerp(zIn, zOut, t);
+        box.keyGroup.rotation.z = (ka.openTarget ? 1 : -1) * (1 - t) * (Math.PI / 2);
+      } else {
+        ka.active = false;
+        box.keyGroup.visible = false;
+      }
+    });
+
+    // Subtle pulsing guide outlines for active tool's valid targets
+    if (activeToolTargetIds.length > 0) {
+      const op = 0.28 + 0.30 * (0.5 + 0.5 * Math.sin(elapsed * 4.2));
+      toolRingPool.forEach((entry) => {
+        if (entry.group.visible) entry.mat.opacity = op;
+      });
+    }
+
+    if (opPulseTimer > 0) {
+      opPulseTimer = Math.max(0, opPulseTimer - dt);
+      const fade = opPulseTimer / 0.75;
+      opPulseFill.material.opacity = 0.32 * fade;
+      opPulseEdge.material.opacity = fade;
+      if (opPulseTimer === 0) opPulseGroup.visible = false;
+    }
 
     if (boltHighlightTimer > 0) {
       boltHighlightTimer = Math.max(0, boltHighlightTimer - dt);
@@ -1323,8 +1502,12 @@ export function createBenchScene(scene) {
     setSignalAspect,
     getSignalAspect: () => signalAspect,
     setCableBoxOpen,
+    triggerCableBoxKey,
     isCableBoxOpen,
     setDMachineLidOpen,
+    isDMachineLidOpen,
+    triggerMachineKey,
+    syncLidHitboxes,
     setSafetyBeaconActive,
     setGaugeBlock,
     setGapGaugeVisible,
@@ -1332,6 +1515,9 @@ export function createBenchScene(scene) {
     setForceRigState,
     maintPickMeshes,
     setHoverHighlight,
+    setActiveToolTargets,
+    pulseOperatedPoint,
+    getMaintPointMeta,
     getMaintPointWorldPos,
     pulseHangingBolts,
     getMaintenanceAnchors,

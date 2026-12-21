@@ -28,7 +28,8 @@ export function createCockpitUI(container, scenarios, callbacks = {}) {
       <div id="trn-redline-banner" class="trn-redline-banner" hidden></div>
 
       <div class="trn-tool-row" role="group" aria-label="虚拟工具">
-        <button type="button" class="trn-tool-btn is-active" data-tool="inspect">目视排查</button>
+        <button type="button" class="trn-tool-btn is-active" data-tool="key">🔑 专用钥匙</button>
+        <button type="button" class="trn-tool-btn" data-tool="inspect">目视排查</button>
         <button type="button" class="trn-tool-btn" data-tool="feeler_gauge">虚拟塞尺</button>
         <button type="button" class="trn-tool-btn" data-tool="meter_287c">287C 仪表</button>
       </div>
@@ -37,8 +38,8 @@ export function createCockpitUI(container, scenarios, callbacks = {}) {
     <div class="trn-section">
       <div class="trn-kicker">3D STRUCTURE & PLAYBACK</div>
       <div class="trn-grid-4">
-        <button type="button" class="trn-mini-btn" data-struct="closed">合盖</button>
-        <button type="button" class="trn-mini-btn is-active" data-struct="openLid">开盖</button>
+        <button type="button" class="trn-mini-btn is-active" data-struct="closed">合盖</button>
+        <button type="button" class="trn-mini-btn" data-struct="openLid">开盖</button>
         <button type="button" class="trn-mini-btn" data-struct="exploded">爆炸</button>
         <button type="button" class="trn-mini-btn" id="trn-btn-play">▶ 操岔</button>
       </div>

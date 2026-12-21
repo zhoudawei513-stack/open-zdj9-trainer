@@ -35,6 +35,7 @@ export function createTestPointOverlay(layerEl, callbacks = {}) {
   let activeScenario = null;
   let customModeHotspots = false;
   let checkedPoints = new Set();
+  let toolGateFn = null;
 
   const partPinMap = new Map();
   const tpBtnMap = new Map();
@@ -228,8 +229,11 @@ export function createTestPointOverlay(layerEl, callbacks = {}) {
 
       const btn = ensureTpNode(tp);
       btn.style.display = 'inline-flex';
-      btn.classList.toggle('is-recommended', isRec);
+      const gate = toolGateFn ? toolGateFn(tp.id) : { allowed: true, reason: '' };
+      btn.classList.toggle('is-recommended', isRec && gate.allowed);
+      btn.classList.toggle('is-tool-locked', !gate.allowed);
       btn.classList.toggle('is-checked', checkedPoints.has(tp.id));
+      btn.title = gate.allowed ? '' : (gate.reason || '请切换对应工具');
       visibleTps.push({ tp, btn, ax: s.x, ay: s.y, x: s.x, y: s.y, w: 122, h: 26 });
     });
 
@@ -320,6 +324,7 @@ export function createTestPointOverlay(layerEl, callbacks = {}) {
     setHotspotLabelsHidden: (hidden) => { hotspotLabelsHidden = Boolean(hidden); },
     isHotspotLabelsHidden: () => hotspotLabelsHidden,
     setActiveTool: (tool) => { activeTool = tool; },
+    setToolGateFn: (fn) => { toolGateFn = typeof fn === 'function' ? fn : null; },
     setCustomModeHotspots: (enabled) => {
       customModeHotspots = Boolean(enabled);
       checkedPoints = new Set();

@@ -75,3 +75,28 @@ export function playMeterBeep() {
     // Silent fallback
   }
 }
+
+export function playKeyUnlockSound(opening = true) {
+  try {
+    const ctx = getCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const freqs = opening ? [920, 1340] : [1180, 760];
+    freqs.forEach((f, idx) => {
+      const t = now + idx * 0.095;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f, t);
+      osc.frequency.exponentialRampToValueAtTime(f * 0.72, t + 0.075);
+      gain.gain.setValueAtTime(0.14, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.085);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.09);
+    });
+  } catch {
+    // Silent fallback
+  }
+}

@@ -25,15 +25,16 @@ export function createMaintenanceUI(leftSlot, bottomSlot, scenarios, callbacks =
     </div>
 
     <div class="trn-section">
-      <div class="trn-kicker">7 FIELD TOOLS & METERS</div>
+      <div class="trn-kicker">8 FIELD TOOLS & METERS</div>
       <div class="mnt-tool-grid" role="group" aria-label="日常检修小工具与独立仪表">
+        <button type="button" class="trn-tool-btn is-active" data-mnt-tool="key">🔑 专用钥匙</button>
         <button type="button" class="trn-tool-btn" data-mnt-tool="ruler">📐 钢直尺</button>
-        <button type="button" class="trn-tool-btn is-active" data-mnt-tool="feeler">📏 缺口检查尺</button>
+        <button type="button" class="trn-tool-btn" data-mnt-tool="feeler">📏 缺口检查尺</button>
         <button type="button" class="trn-tool-btn" data-mnt-tool="hammer">🔨 小手锤</button>
         <button type="button" class="trn-tool-btn" data-mnt-tool="gauge_24">⚖️ 2/4/6mm锤</button>
         <button type="button" class="trn-tool-btn" data-mnt-tool="crank">🔄 手摇把</button>
         <button type="button" class="trn-tool-btn" data-mnt-tool="meter_287c">📟 287C 万用表</button>
-        <button type="button" class="trn-tool-btn mnt-tool-wide" data-mnt-tool="force_gauge">🏋️ 拉力测试仪 (独立仪表)</button>
+        <button type="button" class="trn-tool-btn" data-mnt-tool="force_gauge">🏋️ 拉力测试仪</button>
       </div>
     </div>
 
@@ -61,8 +62,8 @@ export function createMaintenanceUI(leftSlot, bottomSlot, scenarios, callbacks =
     <div class="trn-section">
       <div class="trn-kicker">3D VIEW & HARDWARE</div>
       <div class="trn-grid-3">
-        <button type="button" class="trn-mini-btn" id="mnt-btn-cable-lid">开/关电缆盒</button>
-        <button type="button" class="trn-mini-btn" id="mnt-btn-machine-lid">开/关机盖</button>
+        <button type="button" class="trn-mini-btn" id="mnt-btn-cable-lid">🔑 开关电缆盒</button>
+        <button type="button" class="trn-mini-btn" id="mnt-btn-machine-lid">🔑 开关机盖</button>
         <button type="button" class="trn-mini-btn" id="mnt-btn-labels">引线标注</button>
       </div>
       <button type="button" class="trn-mini-btn trn-btn-block" id="mnt-btn-hide-hints">🏷 显示词条（3D浮标）</button>

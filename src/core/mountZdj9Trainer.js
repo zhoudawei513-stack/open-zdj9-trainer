@@ -13,10 +13,11 @@ import { createVirtual287CMeter } from '../components/virtual287CMeter.js';
 import { createVirtualForceMeter } from '../components/virtualForceMeter.js';
 import { createVirtualSteelRuler } from '../components/virtualSteelRuler.js';
 import { createVirtualGapGauge } from '../components/virtualGapGauge.js';
+import { createVirtualHandCrank } from '../components/virtualHandCrank.js';
 import { createAssessmentEngine } from '../services/assessmentEngine.js';
 import { createMaintenanceEngine } from '../services/maintenanceEngine.js';
 import { createTutorAdapter } from '../services/tutorAdapter.js';
-import { playBoltTapSound, playMeterBeep } from '../services/soundEffects.js';
+import { playBoltTapSound, playMeterBeep, playKeyUnlockSound } from '../services/soundEffects.js';
 
 /**
  * Dual-mode embeddable entry point for Open ZDJ9 3D Trainer:
@@ -60,6 +61,7 @@ export function mountZdj9Trainer(container, options = {}) {
               <button type="button" class="trn-vp-pin-toggle" id="trn-btn-toggle-pins" title="一键显示或隐藏 3D 浮动名称词条">🏷 显示词条</button>
               <span class="trn-vp-hover-badge" id="trn-hover-badge" hidden></span>
             </div>
+            <div class="trn-live-feedback" id="trn-live-feedback" hidden></div>
             <div class="trn-overlay" id="trn-overlay"></div>
           </div>
           <div class="trn-curve-dock" id="trn-curve-slot"></div>
@@ -86,6 +88,7 @@ export function mountZdj9Trainer(container, options = {}) {
   const btnModeMaint = container.querySelector('#trn-switch-maintenance');
   const btnTogglePins = container.querySelector('#trn-btn-toggle-pins');
   const hoverBadgeEl = container.querySelector('#trn-hover-badge');
+  const liveFeedbackEl = container.querySelector('#trn-live-feedback');
 
   // Three.js setup
   const scene = new THREE.Scene();
@@ -131,8 +134,8 @@ export function mountZdj9Trainer(container, options = {}) {
   let activeScenario = SCENARIOS[0];
   let activeMaintScenario = MAINTENANCE_SCENARIOS[0];
   let activeMode = 'teach';
-  let activeTool = 'inspect';
-  let activeMaintTool = 'feeler';
+  let activeTool = 'key';
+  let activeMaintTool = 'key';
   let powerState = 'live';
   let lastMeterPointId = null;
   let isPlaying = false;
@@ -141,13 +144,122 @@ export function mountZdj9Trainer(container, options = {}) {
 
   // Hand crank & force-gauge animation state
   let crankInserted = false;
-  let crankSpinAnim = { active: false, phase: 0, targetReboundDeg: 14 };
+  let lastCrankAngle = 0.0;
+  let crankSpinAnim = { active: false, phase: 0, fromPos: 0, toPos: 1, targetReboundDeg: 14, startAngle: 0 };
   let gaugeBlockMode = 'none'; // 'none' | '2mm' | '4mm' | '6mm'
   let forceSlipTimer = 0.0;
   let forceMeasuredFwd = { C: null, D: null };
   let forceMeasuredRev = { C: null, D: null };
   let hintsHidden = true;
   let blindCardMode = false;
+  let liveFeedbackTimer = null;
+
+  // Strict tool-to-component access tables
+  const MAINT_TOOL_LABELS = {
+    key: '🔑 专用钥匙',
+    ruler: '📐 钢直尺',
+    feeler: '📏 缺口检查尺',
+    hammer: '🔨 小手锤',
+    gauge_24: '⚖️ 2/4/6mm锤',
+    crank: '🔄 手摇把',
+    meter_287c: '📟 287C 万用表',
+    force_gauge: '🏋️ 拉力测试仪'
+  };
+  const MAINT_TOOL_TARGETS = {
+    key: ['C_LID_LOCK', 'D_LID_LOCK', 'CABLE_BOX_XB', 'D_CABLE_BOX_XB'],
+    ruler: ['STROKE_C_POINT', 'STROKE_D_POINT', 'RAIL_FIT_CHECK'],
+    feeler: ['BP_GAP_CHECK', 'GAP_D_CHECK', 'RAIL_FIT_CHECK', 'D_MACHINE_CHECK'],
+    hammer: ['BOLT_MOUNT_FOOT', 'BOLT_HANGING_IRON'],
+    gauge_24: ['GAUGE_24_POINT'],
+    crank: ['HAND_CRANK_PORT'],
+    meter_287c: ['CABLE_BOX_XB', 'D_CABLE_BOX_XB'],
+    force_gauge: ['FORCE_TEST_POINT']
+  };
+  const DIAG_TOOL_LABELS = {
+    key: '🔑 专用钥匙',
+    inspect: '目视排查',
+    feeler_gauge: '虚拟塞尺',
+    meter_287c: '287C 仪表'
+  };
+  const DIAG_TOOL_TARGETS = {
+    key: ['C_LID_LOCK'],
+    inspect: ['SLIDE_PLATE_MID'],
+    feeler_gauge: ['BP_GAP_CHECK'],
+    meter_287c: ['TERM_POWER_X1_X2', 'TERM_IND_X1_X3', 'SW_IND_CONTACT']
+  };
+
+  const showLiveFeedback = (text, tone = 'info', shake = false) => {
+    if (!liveFeedbackEl) return;
+    liveFeedbackEl.hidden = false;
+    liveFeedbackEl.className = `trn-live-feedback is-${tone}`;
+    liveFeedbackEl.textContent = text;
+    if (shake) {
+      liveFeedbackEl.classList.remove('is-shake');
+      void liveFeedbackEl.offsetWidth;
+      liveFeedbackEl.classList.add('is-shake');
+    }
+    if (liveFeedbackTimer) clearTimeout(liveFeedbackTimer);
+    liveFeedbackTimer = setTimeout(() => {
+      if (liveFeedbackEl) liveFeedbackEl.hidden = true;
+    }, 3600);
+  };
+
+  const evaluatePointAccess = (pointId) => {
+    if (appMode === 'maintenance') {
+      if (pointId === 'BP_GAP_CHECK' && !zdj9.isLidOpen()) {
+        return { allowed: false, reason: '🔒 C机机盖未开：请先用【🔑 专用钥匙】开盖' };
+      }
+      if ((pointId === 'GAP_D_CHECK' || pointId === 'D_MACHINE_CHECK') && !bench.isDMachineLidOpen()) {
+        return { allowed: false, reason: '🔒 D机机盖未开：请先用【🔑 专用钥匙】开盖' };
+      }
+      if (pointId === 'CABLE_BOX_XB' && activeMaintTool === 'meter_287c' && !bench.isCableBoxOpen('C')) {
+        return { allowed: false, reason: '🔒 C机电缆盒未开：请先用【🔑 专用钥匙】开盖' };
+      }
+      if (pointId === 'D_CABLE_BOX_XB' && activeMaintTool === 'meter_287c' && !bench.isCableBoxOpen('D')) {
+        return { allowed: false, reason: '🔒 D机电缆盒未开：请先用【🔑 专用钥匙】开盖' };
+      }
+      const allowedList = MAINT_TOOL_TARGETS[activeMaintTool] || [];
+      if (!allowedList.includes(pointId)) {
+        const needed = Object.entries(MAINT_TOOL_TARGETS)
+          .filter(([, ids]) => ids.includes(pointId))
+          .map(([tk]) => MAINT_TOOL_LABELS[tk]);
+        const hint = needed.length > 0 ? needed.join(' / ') : '对应工具';
+        return { allowed: false, reason: `🔒 需切换【${hint}】操作` };
+      }
+      return { allowed: true, reason: '' };
+    }
+    // Diagnosis Mode gating
+    const needsLidOpen = ['BP_GAP_CHECK', 'TERM_POWER_X1_X2', 'TERM_IND_X1_X3', 'SW_IND_CONTACT'].includes(pointId);
+    if (needsLidOpen && !zdj9.isLidOpen() && zdj9.getStructuralMode() !== 'exploded') {
+      return { allowed: false, reason: '🔒 C机机盖未开：请先用【🔑 专用钥匙】开盖' };
+    }
+    const diagList = DIAG_TOOL_TARGETS[activeTool] || [];
+    if (!diagList.includes(pointId)) {
+      const needed = Object.entries(DIAG_TOOL_TARGETS)
+        .filter(([, ids]) => ids.includes(pointId))
+        .map(([tk]) => DIAG_TOOL_LABELS[tk]);
+      const hint = needed.length > 0 ? needed.join(' / ') : '对应工具';
+      return { allowed: false, reason: `🔒 需切换【${hint}】操作` };
+    }
+    return { allowed: true, reason: '' };
+  };
+
+  const refreshToolHighlights = () => {
+    if (appMode === 'maintenance') {
+      if (blindCardMode || gapGauge.isVisible() || steelRuler.isVisible() || handCrank.isVisible()) {
+        bench.setActiveToolTargets([]);
+        return;
+      }
+      const ids = (MAINT_TOOL_TARGETS[activeMaintTool] || []).filter((pid) => evaluatePointAccess(pid).allowed);
+      bench.setActiveToolTargets(ids);
+      return;
+    }
+    if (activeTool === 'key' && !zdj9.isLidOpen()) {
+      bench.setActiveToolTargets(['C_LID_LOCK']);
+    } else {
+      bench.setActiveToolTargets([]);
+    }
+  };
 
   const camTargetPos = new THREE.Vector3(...CAMERA_PRESETS.overview.pos);
   const camTargetLook = new THREE.Vector3(...CAMERA_PRESETS.overview.target);
@@ -222,6 +334,95 @@ export function mountZdj9Trainer(container, options = {}) {
     }
   });
 
+  const getActiveGapValues = () => {
+    const st = maintEngine.getState();
+    const gp = activeMaintScenario.gap;
+    const dm = activeMaintScenario.dMachine;
+    const needsClosure = Boolean(gp.needsAdjust && !st?.gapAdjusted);
+    return {
+      cNormalMm: gp.normalMm,
+      cReverseMm: needsClosure ? gp.reverseMm : (gp.needsAdjust ? 2.0 : gp.reverseMm),
+      dNormalMm: dm.gapNormalMm,
+      dReverseMm: dm.gapReverseMm,
+      cStrokeMax: activeMaintScenario.railFit.strokeMm,
+      dStrokeMax: dm.strokeMm
+    };
+  };
+
+  // Interactive bidirectional hand-crank control HUD
+  const handCrank = createVirtualHandCrank(viewportEl, {
+    onScrub: (ratio, deg) => {
+      crankSpinAnim.active = false;
+      const dir = ratio >= cyclePos ? 1 : -1;
+      cyclePos = ratio;
+      lastCrankAngle = (deg * Math.PI) / 180;
+      const moving = ratio > 0.04 && ratio < 0.96;
+      zdj9.setHandCrankState({ inserted: true, spinAngle: lastCrankAngle });
+      bench.setCycleState(cyclePos, moving, dir);
+      applySignalForCycle(cyclePos, moving);
+      const gv = getActiveGapValues();
+      if (!moving) {
+        const st = maintEngine.getState();
+        st.crankTested = true;
+        overlay.markChecked('HAND_CRANK_PORT');
+        syncMaintSteps();
+        const isRev = ratio >= 0.96;
+        const cMm = isRev ? gv.cReverseMm : gv.cNormalMm;
+        const dMm = isRev ? gv.dReverseMm : gv.dNormalMm;
+        showLiveFeedback(`🔄 手摇到位：${isRev ? '反位(F)' : '定位(D)'} · C机缺口 ${cMm.toFixed(1)}mm / D机 ${dMm.toFixed(1)}mm`, 'ok');
+      }
+      handCrank.syncState({
+        cyclePos,
+        ...gv,
+        reboundDeg: moving ? null : activeMaintScenario.crank.reboundDeg,
+        feel: activeMaintScenario.crank.feel
+      });
+    },
+    onDriveTo: (targetPos) => {
+      startCrankDriveTo(targetPos);
+    },
+    onRemove: () => {
+      handleCrankAction('remove');
+    },
+    onClose: () => {
+      refreshToolHighlights();
+    }
+  });
+
+  const syncHandCrankHud = (reboundDeg = null) => {
+    handCrank.syncState({
+      cyclePos,
+      ...getActiveGapValues(),
+      reboundDeg,
+      feel: activeMaintScenario.crank.feel
+    });
+  };
+
+  const startCrankDriveTo = (targetPos) => {
+    const dest = targetPos >= 0.5 ? 1.0 : 0.0;
+    if (!crankInserted) {
+      maintUI.setCrankStatus('请先点击「插入摇把」');
+      return;
+    }
+    const cSpec = activeMaintScenario.crank;
+    const fromPos = Math.abs(cyclePos - dest) < 0.04 ? (dest >= 0.5 ? 0.0 : 1.0) : cyclePos;
+    crankSpinAnim = {
+      active: true,
+      phase: 0,
+      fromPos,
+      toPos: dest,
+      targetReboundDeg: cSpec.reboundDeg,
+      startAngle: lastCrankAngle
+    };
+    const st = maintEngine.getState();
+    st.crankTested = true;
+    maintEngine.record('crank_rebound_test', `手摇至${dest >= 0.5 ? '反位(F)' : '定位(D)'}：${cSpec.value}`);
+    maintUI.setCrankStatus(`正在摇向${dest >= 0.5 ? '反位(F)' : '定位(D)'}…`);
+    overlay.markChecked('HAND_CRANK_PORT');
+    showLiveFeedback(`🔄 手摇把转动中：${fromPos >= 0.5 ? '反位(F)' : '定位(D)'} → ${dest >= 0.5 ? '反位(F)' : '定位(D)'}`, 'info');
+    syncMaintSteps();
+  };
+
   // Interactive macro 300mm steel ruler for opening-stroke measurement (C & D traction points)
   const steelRuler = createVirtualSteelRuler(viewportEl, {
     onConfirm: ({ machine, measuredMm, ok }) => {
@@ -236,11 +437,13 @@ export function mountZdj9Trainer(container, options = {}) {
         maintEngine.record('ruler_stroke_c', `钢直尺近景实测一牵(C机)开程 → ${measuredMm} mm（合格）`);
         overlay.markChecked('STROKE_C_POINT');
       }
+      showLiveFeedback(`📐 [钢直尺] ${machine === 'D' ? '二牵(D机)' : '一牵(C机)'} 开程实测 ${measuredMm} mm（合格）`, 'ok');
       syncMaintSteps();
     },
     onExit: () => {
       bench.setSteelRulerState({ visible: false });
       flyToPreset('overview');
+      refreshToolHighlights();
     }
   });
 
@@ -252,15 +455,17 @@ export function mountZdj9Trainer(container, options = {}) {
       syncMaintSteps();
       return;
     }
+    const isD = machine === 'D';
     meter.hide();
     forceMeter.hide();
     gapGauge.hide();
+    handCrank.hide();
     overlay.hideProbe();
     bench.setGapGaugeVisible(false);
+    bench.pulseOperatedPoint(isD ? 'STROKE_D_POINT' : 'STROKE_C_POINT');
     activeMaintTool = 'ruler';
     maintUI.setToolActive('ruler');
     overlay.setActiveTool('ruler');
-    const isD = machine === 'D';
     // Ensure switch blades are open at far stock rail so ruler spans the open flangeway cleanly
     cyclePos = 1.0;
     bench.setCycleState(1.0, false, 1);
@@ -300,6 +505,7 @@ export function mountZdj9Trainer(container, options = {}) {
       const posLabel = position === 'reverse' ? '反位(F)' : '定位(D)';
       maintEngine.record('check_gap', `缺口检查尺实测 ${machine}机 ${posLabel} → ${measuredMm.toFixed(1)} mm（${inSpec ? '合格' : '超差待调'}）`);
       overlay.markChecked(machine === 'D' ? 'GAP_D_CHECK' : 'BP_GAP_CHECK');
+      showLiveFeedback(`📏 [缺口检查尺] ${machine}机 ${posLabel} 缺口 ${measuredMm.toFixed(1)} mm（${inSpec ? '合格' : '超差!'}）`, inSpec ? 'ok' : 'warn');
       syncMaintSteps();
     },
     onAdjustGapClosure: () => {
@@ -310,11 +516,13 @@ export function mountZdj9Trainer(container, options = {}) {
       zdj9.setScenarioKinematics({ mode: 'normal', normalGapMm: gp.normalMm, reverseGapMm: 2.0, contactsEngaged: true });
       maintEngine.record('adjust_gap_closure', '四步调整表示缺口并完成“3来回→2/4mm→2来回”复核，定位2.0mm/反位2.0mm');
       overlay.markChecked('BP_GAP_CHECK');
+      showLiveFeedback('🔧 [缺口调整] 四步调整与复核闭环完成：定位 2.0 / 反位 2.0 mm', 'ok');
       syncMaintSteps();
     },
     onExit: () => {
       bench.setGapGaugeVisible(false);
       flyToPreset('overview');
+      refreshToolHighlights();
     }
   });
 
@@ -340,11 +548,13 @@ export function mountZdj9Trainer(container, options = {}) {
     meter.hide();
     forceMeter.hide();
     steelRuler.hide();
+    handCrank.hide();
     overlay.hideProbe();
     bench.setSteelRulerState({ visible: false });
     activeMaintTool = 'feeler';
     maintUI.setToolActive('feeler');
     overlay.setActiveTool('feeler');
+    bench.pulseOperatedPoint(isD ? 'GAP_D_CHECK' : 'BP_GAP_CHECK');
     // Snap cyclePos cleanly to normal/reverse end position so top pill matches the gauge modal
     const targetPos = getCurrentPositionKey();
     crankSpinAnim.active = false;
@@ -365,6 +575,7 @@ export function mountZdj9Trainer(container, options = {}) {
       needsAdjust: needsClosure,
       blindMode: blindCardMode
     });
+    refreshToolHighlights();
   };
 
   // Standalone portable digital Traction / Friction Force Gauge (FY-15K)
@@ -375,8 +586,10 @@ export function mountZdj9Trainer(container, options = {}) {
     meter.hide();
     steelRuler.hide();
     gapGauge.hide();
+    handCrank.hide();
     bench.setSteelRulerState({ visible: false });
     bench.setGapGaugeVisible(false);
+    bench.pulseOperatedPoint('FORCE_TEST_POINT');
     overlay.hideProbe();
     activeMaintTool = 'force_gauge';
     maintUI.setToolActive('force_gauge');
@@ -618,6 +831,7 @@ export function mountZdj9Trainer(container, options = {}) {
       playMeterBeep();
     }
     meter.setReading({ pointTag: tpSpec.label, value: rd.value, hint: rd.hint, status: rd.status });
+    showLiveFeedback(`📟 [287C 万用表] ${tpSpec.label}：${rd.value}`, rd.status === 'abnormal' ? 'warn' : 'ok');
 
     if (logCheck) {
       if (isMaint) {
@@ -633,9 +847,55 @@ export function mountZdj9Trainer(container, options = {}) {
     }
   };
 
-  // Maintenance interaction handler
+  // Dedicated signal key unlock/lock helper (works for C/D machine lids & HZ-12 cable boxes)
+  const handleKeyToggle = (target, forcedOpen) => {
+    if (target === 'C_LID' || target === 'D_LID') {
+      const m = target === 'D_LID' ? 'D' : 'C';
+      const nextOpen = bench.triggerMachineKey(m, forcedOpen);
+      playKeyUnlockSound(nextOpen);
+      bench.pulseOperatedPoint(m === 'D' ? 'D_LID_LOCK' : 'C_LID_LOCK');
+      if (appMode === 'diagnosis' && m === 'C') {
+        cockpit.setStructureActive(nextOpen ? 'openLid' : 'closed');
+        if (nextOpen) assessment.record('open_cover_visual_check', '专用钥匙解锁打开 C机机盖');
+      }
+      if (appMode === 'maintenance') {
+        maintEngine.record('key_machine_lid', `专用钥匙${nextOpen ? '解锁打开' : '关闭加锁'} ${m}机机盖`);
+      }
+      showLiveFeedback(`🔑 [专用钥匙] ${m}机机盖已${nextOpen ? '解锁打开' : '合盖加锁'}`, 'ok');
+      refreshToolHighlights();
+      return nextOpen;
+    }
+    if (target === 'C_BOX' || target === 'D_BOX') {
+      const box = target === 'D_BOX' ? 'D' : 'C';
+      const nextOpen = forcedOpen !== undefined ? Boolean(forcedOpen) : !bench.isCableBoxOpen(box);
+      bench.triggerCableBoxKey(box, nextOpen);
+      playKeyUnlockSound(nextOpen);
+      bench.pulseOperatedPoint(box === 'D' ? 'D_CABLE_BOX_XB' : 'CABLE_BOX_XB');
+      maintUI.setCableLidActive(bench.isCableBoxOpen('C') || bench.isCableBoxOpen('D') || nextOpen);
+      if (nextOpen) {
+        maintEngine.getState().cableBoxOpened = true;
+        maintEngine.record('open_cable_box', `专用钥匙解锁打开 ${box}机 HZ-12 电缆盒`);
+        flyToPreset(box === 'D' ? 'd_cable_box' : 'cable_box');
+        syncMaintSteps();
+      }
+      showLiveFeedback(`🔑 [专用钥匙] ${box}机 HZ-12 电缆盒已${nextOpen ? '解锁掀盖' : '合盖加锁'}`, 'ok');
+      refreshToolHighlights();
+      return nextOpen;
+    }
+    return false;
+  };
+
+  // Maintenance interaction handler (STRICT tool & lid gating enforced!)
   const handleMaintenancePointClick = (pointId) => {
     const st = maintEngine.getState();
+
+    // 0) Strict tool & lid gate FIRST — block mismatched clicks immediately without auto-switching!
+    const gate = evaluatePointAccess(pointId);
+    if (!gate.allowed) {
+      showLiveFeedback(gate.reason, 'warn', true);
+      return;
+    }
+
     if (!st.safetyConfirmed) {
       const rl = maintEngine.triggerRedLine('NO_SAFETY_CONFIRM', '未执行安全确认即触碰道岔、螺栓或电缆盒测点');
       maintUI.showRedLine(`${rl.message}${rl.penalty > 0 ? `（扣 ${rl.penalty} 分）` : ''}`);
@@ -644,42 +904,40 @@ export function mountZdj9Trainer(container, options = {}) {
         title: '请先执行安全确认',
         status: 'abnormal',
         value: '未完成防护确认',
-        hint: '点击左侧「☐ 安全确认」后再开展现场检修与测量。'
+        hint: '点击左侧「☐ 联控与安全确认」后再开展现场检修与测量。'
       });
+      showLiveFeedback('⚠ 安全拦截：请先点击左侧「联控与安全确认」', 'warn', true);
       syncMaintSteps();
       return;
     }
 
-    // 1) Trackside HZ-12 Cable Box (C-machine & D-machine each have their own!)
+    // 0b) Machine lid locks (dedicated signal key)
+    if (pointId === 'C_LID_LOCK') {
+      handleKeyToggle('C_LID');
+      return;
+    }
+    if (pointId === 'D_LID_LOCK') {
+      handleKeyToggle('D_LID');
+      return;
+    }
+
+    // 1) Trackside HZ-12 Cable Box (Key unlocks lid; 287C measures voltage!)
     if (pointId === 'CABLE_BOX_XB' || pointId === 'D_CABLE_BOX_XB') {
       const boxTarget = pointId === 'D_CABLE_BOX_XB' ? 'D' : 'C';
-      if (activeMaintTool === 'feeler' || activeMaintTool === 'hammer') {
-        const rl = maintEngine.triggerRedLine('WRONG_TOOL_SAFETY', '严禁使用金属塞尺或小手锤触碰电缆盒带电端子');
-        maintUI.showRedLine(`${rl.message}${rl.penalty > 0 ? `（扣 ${rl.penalty} 分）` : ''}`);
-        overlay.showActionCard({
-          kicker: '工具违章拦截',
-          title: `${boxTarget}机 HZ-12 电缆盒`,
-          status: 'abnormal',
-          value: '工具使用违章',
-          hint: '请切换至【287C 万用表】测量电缆盒端子电压！'
-        });
-        syncMaintSteps();
+      if (activeMaintTool === 'key') {
+        handleKeyToggle(boxTarget === 'D' ? 'D_BOX' : 'C_BOX');
         return;
       }
-      bench.setCableBoxOpen(true, boxTarget);
-      maintUI.setCableLidActive(true);
-      st.cableBoxOpened = true;
-      maintEngine.record('open_cable_box', `打开 ${boxTarget}机 HZ-12 电缆终端盒检查双排导轨端子、接地排与绿板双电阻/双二极管模块`);
-      flyToPreset(boxTarget === 'D' ? 'd_cable_box' : 'cable_box');
-      activeMaintTool = 'meter_287c';
-      maintUI.setToolActive('meter_287c');
-      overlay.setActiveTool('meter_287c');
+      // activeMaintTool === 'meter_287c' and cable box is already unlocked!
       overlay.hideProbe();
       forceMeter.hide();
       steelRuler.hide();
       gapGauge.hide();
+      handCrank.hide();
       bench.setGapGaugeVisible(false);
       bench.setSteelRulerState({ visible: false });
+      bench.pulseOperatedPoint(pointId);
+      flyToPreset(boxTarget === 'D' ? 'd_cable_box' : 'cable_box');
       meter.show();
       if (meter.getRange() === 'off') meter.setRange('v_ac');
       refreshMeterReading(pointId, true);
@@ -699,6 +957,8 @@ export function mountZdj9Trainer(container, options = {}) {
         st.checkedMountBolt = true;
       }
       maintEngine.record('hammer_check', `小手锤敲检 ${boltSpec.label}：${isLoose ? '闷哑松动' : '清脆紧固'}`);
+      bench.pulseOperatedPoint(pointId);
+      showLiveFeedback(`🔨 [小手锤] ${boltSpec.label}：${isLoose ? '闷哑松动（需复紧）' : '声响清脆（紧固）'}`, isLoose ? 'warn' : 'ok');
       overlay.markChecked(pointId);
       overlay.showActionCard({
         kicker: `小手锤敲检 · ${isLoose ? '声响闷哑/有颤音' : '声响清脆'}`,
@@ -747,6 +1007,8 @@ export function mountZdj9Trainer(container, options = {}) {
       const fc = activeMaintScenario.frameCheck;
       st.checkedRailFit = true;
       maintEngine.record('check_rail_fit', `第0级开程 ${rf.strokeMm}mm · 第0.5级密贴长度 ${rf.lengthMm}mm`);
+      bench.pulseOperatedPoint(pointId);
+      showLiveFeedback(`📏 [缺口检查尺] 密贴：尖端 ${rf.tipGapMm}mm / 中段 ${rf.midGapMm}mm（合格）`, 'ok');
       overlay.markChecked(pointId);
       overlay.showActionCard({
         kicker: '塞尺 · 第0级开程 & 第0.5级密贴长度',
@@ -786,9 +1048,9 @@ export function mountZdj9Trainer(container, options = {}) {
 
     // 6) Hand crank port
     if (pointId === 'HAND_CRANK_PORT') {
+      bench.pulseOperatedPoint('HAND_CRANK_PORT');
       if (!crankInserted) handleCrankAction('insert');
-      else if (!st.crankTested) handleCrankAction('spin');
-      else handleCrankAction('remove');
+      else handleCrankAction('spin');
       return;
     }
 
@@ -796,9 +1058,10 @@ export function mountZdj9Trainer(container, options = {}) {
     if (pointId === 'D_MACHINE_CHECK') {
       const dm = activeMaintScenario.dMachine;
       st.checkedDMachine = true;
-      bench.setDMachineLidOpen(true);
+      bench.pulseOperatedPoint('D_MACHINE_CHECK');
       flyToPreset('d_machine');
       maintEngine.record('check_d_machine', `核查 D机二牵：开程 ${dm.strokeMm}mm · 缺口 ${dm.gapNormalMm}/${dm.gapReverseMm}mm · 反弹 ${dm.reboundDeg}°`);
+      showLiveFeedback(`📏 [D机二牵] 开程 ${dm.strokeMm} mm · 缺口 定${dm.gapNormalMm.toFixed(1)}/反${dm.gapReverseMm.toFixed(1)} mm`, 'ok');
       overlay.markChecked('D_MACHINE_CHECK');
       overlay.showActionCard({
         kicker: 'D 机二牵（可挤型 · 中央配 28kN 挤脱器 · 独立 HZ-12 盒）',
@@ -865,6 +1128,8 @@ export function mountZdj9Trainer(container, options = {}) {
     updatePosPill(cyclePos, false);
     maintEngine.record('gauge_24_test', `${mode} 扳动试验：${spec.value}`);
     maintUI.setGaugeStatus(spec.value);
+    bench.pulseOperatedPoint('GAUGE_24_POINT');
+    showLiveFeedback(`⚖️ [${mode}试验] ${spec.locks ? '锁闭有表示' : '可靠不锁闭·黄灯频闪'}`, spec.status === 'abnormal' ? 'warn' : 'ok');
     overlay.markChecked('GAUGE_24_POINT');
     if (mode === '6mm') overlay.markChecked('D_MACHINE_CHECK');
     overlay.showActionCard({
@@ -901,10 +1166,21 @@ export function mountZdj9Trainer(container, options = {}) {
       }
       crankInserted = true;
       st.crankInserted = true;
-      zdj9.setHandCrankState({ inserted: true, spinAngle: 0 });
+      lastCrankAngle = cyclePos * Math.PI * 4;
+      meter.hide();
+      forceMeter.hide();
+      steelRuler.hide();
+      gapGauge.hide();
+      overlay.hideProbe();
+      bench.setGapGaugeVisible(false);
+      bench.setSteelRulerState({ visible: false });
+      zdj9.setHandCrankState({ inserted: true, spinAngle: lastCrankAngle });
       flyToPreset('crank');
-      maintUI.setCrankStatus('手摇把已插入（已断电安全态），请点击「摇动测反弹」');
+      handCrank.open({ cyclePos, ...getActiveGapValues() });
+      maintUI.setCrankStatus(`手摇把已插入（已断电安全态），当前${cyclePos >= 0.5 ? '反位(F)' : '定位(D)'}`);
       maintEngine.record('insert_crank', '断电确认后插入手摇把');
+      showLiveFeedback(`🔄 [手摇把] 已插入 · 当前${cyclePos >= 0.5 ? '反位(F)' : '定位(D)'}，可双向摇动道岔`, 'ok');
+      refreshToolHighlights();
       return;
     }
     if (action === 'spin') {
@@ -912,31 +1188,14 @@ export function mountZdj9Trainer(container, options = {}) {
         maintUI.setCrankStatus('请先点击「插入摇把」');
         return;
       }
-      const cSpec = activeMaintScenario.crank;
-      crankSpinAnim = { active: true, phase: 0, targetReboundDeg: cSpec.reboundDeg };
-      st.crankTested = true;
-      maintEngine.record('crank_rebound_test', cSpec.value);
-      maintUI.setCrankStatus(cSpec.value);
-      overlay.markChecked('HAND_CRANK_PORT');
-      overlay.showActionCard({
-        kicker: `手摇把 · 终点回弹约 ${cSpec.reboundDeg}°`,
-        title: '手摇操岔与反弹手感检验',
-        status: cSpec.feel === 'tight' ? 'abnormal' : 'normal',
-        value: cSpec.value,
-        hint: cSpec.hint,
-        extraHtml: `
-          <div class="mnt-rebound-viz">
-            <div class="mnt-rebound-bar"><div class="mnt-rebound-fill ${cSpec.feel === 'tight' ? 'is-tight' : 'is-ok'}" style="width:${Math.min(100, (cSpec.reboundDeg / 60) * 100)}%"></div></div>
-            <div class="trn-feeler-ticks"><span>0°</span><span>15°(正常)</span><span>30°</span><span>45°+(偏紧)</span><span>60°</span></div>
-          </div>
-        `
-      });
-      syncMaintSteps();
+      // Bidirectional toggle: normal -> reverse, reverse -> normal!
+      startCrankDriveTo(cyclePos >= 0.5 ? 0.0 : 1.0);
       return;
     }
     if (action === 'remove') {
       crankInserted = false;
       crankSpinAnim.active = false;
+      handCrank.hide();
       zdj9.setHandCrankState({ inserted: false, spinAngle: 0 });
       gaugeBlockMode = 'none';
       bench.setGaugeBlock('none');
@@ -948,7 +1207,9 @@ export function mountZdj9Trainer(container, options = {}) {
       applySignalForCycle(cyclePos, false);
       maintUI.setCrankStatus('已拔出摇把、恢复遮断器带电状态');
       maintEngine.record('remove_crank_restore', '拔出手摇把并恢复遮断器供电');
+      showLiveFeedback(`🔄 [手摇把] 已拔出复位并恢复带电（当前${cyclePos >= 0.5 ? '反位(F)' : '定位(D)'}）`, 'ok');
       syncMaintSteps();
+      refreshToolHighlights();
     }
   };
 
@@ -963,6 +1224,12 @@ export function mountZdj9Trainer(container, options = {}) {
     onClickTestPoint: (pointId) => {
       if (appMode === 'maintenance') {
         handleMaintenancePointClick(pointId);
+        return;
+      }
+
+      const gate = evaluatePointAccess(pointId);
+      if (!gate.allowed) {
+        showLiveFeedback(gate.reason, 'warn', true);
         return;
       }
 
@@ -1086,12 +1353,16 @@ export function mountZdj9Trainer(container, options = {}) {
       overlay.setActiveTool(tool);
       if (tool === 'meter_287c') meter.show(); else meter.hide();
       assessment.record('select_tool', `切换工具：${tool}`);
+      showLiveFeedback(`已切换工具：${DIAG_TOOL_LABELS[tool] || tool}`, 'info');
+      refreshToolHighlights();
     },
     onSetStructure: (mode) => {
       zdj9.setStructuralMode(mode);
+      bench.syncLidHitboxes(mode === 'openLid' || mode === 'exploded', bench.isDMachineLidOpen());
       if (mode === 'openLid' || mode === 'exploded') assessment.record('open_cover_visual_check', `切换结构视图：${mode}`);
       if (mode === 'exploded') { overlay.setShowPartLabels(true); cockpit.setLabelsActive(true); flyToPreset('exploded'); }
       else if (mode === 'openLid') flyToPreset('overview');
+      refreshToolHighlights();
     },
     onTogglePlay: () => {
       if (powerState !== 'live') { cockpit.showRedLine('遮断器已断电，无法电动操岔！请先恢复【⚡ 带电运行】。'); return; }
@@ -1141,6 +1412,7 @@ export function mountZdj9Trainer(container, options = {}) {
         forceMeter.hide();
         steelRuler.hide();
         gapGauge.hide();
+        handCrank.hide();
         bench.setSteelRulerState({ visible: false });
         meter.show();
       } else if (tool === 'force_gauge') {
@@ -1149,32 +1421,31 @@ export function mountZdj9Trainer(container, options = {}) {
         meter.hide();
         forceMeter.hide();
         gapGauge.hide();
+        handCrank.hide();
         openSteelRulerFor('C');
       } else {
         meter.hide();
         forceMeter.hide();
         steelRuler.hide();
         gapGauge.hide();
+        if (tool !== 'crank') handCrank.hide();
         bench.setSteelRulerState({ visible: false });
       }
       maintEngine.record('select_tool', `切换检修工具：${tool}`);
+      showLiveFeedback(`已切换工具：${MAINT_TOOL_LABELS[tool] || tool}（仅高亮对应可操作区域）`, 'info');
+      refreshToolHighlights();
     },
     onRunGaugeTest: (m) => runGaugeTest(m),
     onCrankAction: (act) => handleCrankAction(act),
     onToggleCableBox: () => {
       const next = !bench.isCableBoxOpen('C');
-      bench.setCableBoxOpen(next, 'both');
-      maintUI.setCableLidActive(next);
-      if (next) {
-        maintEngine.getState().cableBoxOpened = true;
-        flyToPreset('cable_box');
-        syncMaintSteps();
-      }
+      handleKeyToggle('C_BOX', next);
+      bench.triggerCableBoxKey('D', next);
     },
     onToggleMachineLid: () => {
-      const next = zdj9.getStructuralMode() === 'openLid' ? 'closed' : 'openLid';
-      zdj9.setStructuralMode(next);
-      bench.setDMachineLidOpen(next === 'openLid');
+      const next = !zdj9.isLidOpen();
+      handleKeyToggle('C_LID', next);
+      bench.triggerMachineKey('D', next);
     },
     onToggleLabels: () => {
       const n = !overlay.isShowPartLabels();
@@ -1208,7 +1479,10 @@ export function mountZdj9Trainer(container, options = {}) {
     maintUI.setBlindCardActive(blindCardMode);
     gapGauge.setBlindMode(blindCardMode);
     if (blindCardMode && hoverBadgeEl) hoverBadgeEl.hidden = true;
+    refreshToolHighlights();
   };
+
+  overlay.setToolGateFn(evaluatePointAccess);
 
   if (btnTogglePins) {
     btnTogglePins.addEventListener('click', () => setHintsHidden(!hintsHidden));
@@ -1241,21 +1515,25 @@ export function mountZdj9Trainer(container, options = {}) {
     bench.setGapGaugeVisible(false);
     bench.setSteelRulerState({ visible: false });
     bench.setCableBoxOpen(false, 'both');
-    bench.setDMachineLidOpen(true);
+    bench.setDMachineLidOpen(false);
+    bench.syncLidHitboxes(false, false);
     bench.setSafetyBeaconActive(false);
     steelRuler.hide();
     gapGauge.hide();
+    handCrank.hide();
     bench.setHoverHighlight(null);
     if (hoverBadgeEl) hoverBadgeEl.hidden = true;
+    if (liveFeedbackEl) liveFeedbackEl.hidden = true;
     crankInserted = false;
+    lastCrankAngle = 0;
     zdj9.setHandCrankState({ inserted: false, spinAngle: 0 });
 
     cockpit.setPlaying(false);
     cockpit.setScenario(activeScenario);
     cockpit.setSafetyConfirmed(false);
     cockpit.setPowerState(true);
-    cockpit.setToolActive('inspect');
-    activeTool = 'inspect';
+    cockpit.setToolActive('key');
+    activeTool = 'key';
     meter.setPowerState(true);
     meter.setRange('off');
     meter.hide();
@@ -1264,7 +1542,7 @@ export function mountZdj9Trainer(container, options = {}) {
     forceMeter.setObstacleInserted(false);
     bench.setForceRigState({ inserted: false, targetMachine: 'D', slipping: false });
     overlay.setCustomModeHotspots(false);
-    overlay.setActiveTool('inspect');
+    overlay.setActiveTool('key');
     overlay.setScenario(activeScenario);
     chart.setScenario(activeScenario);
     assessment.reset(activeScenario);
@@ -1274,8 +1552,8 @@ export function mountZdj9Trainer(container, options = {}) {
     zdj9.setBareLockMode(false);
     cockpit.setXrayActive(false);
     cockpit.setBareActive(false);
-    zdj9.setStructuralMode('openLid');
-    cockpit.setStructureActive('openLid');
+    zdj9.setStructuralMode('closed');
+    cockpit.setStructureActive('closed');
     zdj9.setScenarioKinematics({
       mode: activeScenario.twinState.animationMode,
       jamWindow: activeScenario.twinState.jamWindow,
@@ -1288,7 +1566,8 @@ export function mountZdj9Trainer(container, options = {}) {
     bench.setCycleState(0, false, 1);
     applySignalForCycle(0, false);
     flyToPreset('overview');
-    tutor.reset(`已加载曲线诊断剧本：${activeScenario.title}（${activeScenario.curveData.directionBadge} · ${activeScenario.curveData.outcomeBadge}）。请先观察或拖动 6.5s T1–T6 曲线。`);
+    refreshToolHighlights();
+    tutor.reset(`已加载曲线诊断剧本：${activeScenario.title}（${activeScenario.curveData.directionBadge} · ${activeScenario.curveData.outcomeBadge}）。常态为关盖状态，请先观察曲线并选用【🔑 专用钥匙】开盖后再进行实测！`);
   }
 
   function loadMaintenanceScenario(id) {
@@ -1299,24 +1578,28 @@ export function mountZdj9Trainer(container, options = {}) {
     lastMeterPointId = null;
     gaugeBlockMode = 'none';
     crankInserted = false;
+    lastCrankAngle = 0;
     crankSpinAnim.active = false;
     zdj9.setHandCrankState({ inserted: false, spinAngle: 0 });
     zdj9.setFaultHighlight(null);
     zdj9.setTrailFaultMode(false);
     zdj9.setXRayMode(false);
     zdj9.setBareLockMode(false);
-    zdj9.setStructuralMode('openLid');
+    zdj9.setStructuralMode('closed');
     zdj9.setScenarioKinematics({ mode: 'normal', normalGapMm: activeMaintScenario.gap.normalMm, reverseGapMm: activeMaintScenario.gap.reverseMm, contactsEngaged: true });
     bench.setGaugeBlock('none');
     bench.setGapGaugeVisible(false);
     bench.setSteelRulerState({ visible: false });
     bench.setCableBoxOpen(false, 'both');
-    bench.setDMachineLidOpen(true);
+    bench.setDMachineLidOpen(false);
+    bench.syncLidHitboxes(false, false);
     bench.setSafetyBeaconActive(false);
     steelRuler.hide();
     gapGauge.hide();
+    handCrank.hide();
     bench.setHoverHighlight(null);
     if (hoverBadgeEl) hoverBadgeEl.hidden = true;
+    if (liveFeedbackEl) liveFeedbackEl.hidden = true;
     bench.setForceRigState({ inserted: false, targetMachine: 'D', slipping: false });
     forceSlipTimer = 0;
     forceMeasuredFwd = { C: null, D: null };
@@ -1327,11 +1610,11 @@ export function mountZdj9Trainer(container, options = {}) {
     maintUI.setScenario(activeMaintScenario);
     maintUI.setSafetyConfirmed(false);
     maintUI.setPowerState(true);
-    maintUI.setToolActive('feeler');
+    maintUI.setToolActive('key');
     maintUI.setCableLidActive(false);
     maintUI.setGaugeStatus('未插入试验垫块（C机 2mm锁闭/4mm不锁闭 · D机 6mm不锁闭）');
     maintUI.setCrankStatus('手摇前必须先断开遮断器（🔒 遮断断电）');
-    activeMaintTool = 'feeler';
+    activeMaintTool = 'key';
     meter.setPowerState(true);
     meter.setRange('off');
     meter.hide();
@@ -1340,12 +1623,13 @@ export function mountZdj9Trainer(container, options = {}) {
     forceMeter.setObstacleInserted(false);
     forceMeter.resetReadout(activeMaintScenario.requireDMachineForce ? 'D' : 'C');
     overlay.setCustomModeHotspots(true);
-    overlay.setActiveTool('feeler');
+    overlay.setActiveTool('key');
     overlay.hideProbe();
     syncMaintSteps();
     applySignalForCycle(0, false);
     flyToPreset('overview');
-    tutor.reset(`已进入【日常检修模式】：${activeMaintScenario.title}。请按底部 6 大工序与 7 级优先级依次使用塞尺、小手锤、2/4/6mm 锤、手摇把、287C 万用表与独立【拉力测试仪】完成巡检！`);
+    refreshToolHighlights();
+    tutor.reset(`已进入【日常检修模式】：${activeMaintScenario.title}。常态为关盖状态，请先联控确认并用【🔑 专用钥匙】开锁掀盖，再严格使用对应工具完成巡检！`);
   }
 
   function switchAppMode(nextMode) {
@@ -1378,19 +1662,56 @@ export function mountZdj9Trainer(container, options = {}) {
     getPointerNDC(e);
     raycaster.setFromCamera(pointer, camera);
     if (appMode === 'maintenance') {
-      const mHits = raycaster.intersectObjects(bench.maintPickMeshes, false);
-      if (mHits.length > 0 && mHits[0].object.userData.maintPointId) {
-        const meta = bench.setHoverHighlight(mHits[0].object.userData.maintPointId);
-        if (hoverBadgeEl && meta && !blindCardMode) {
-          hoverBadgeEl.hidden = false;
-          hoverBadgeEl.textContent = `当前指向：${meta.label}`;
-        } else if (hoverBadgeEl) {
-          hoverBadgeEl.hidden = true;
+      const mHits = raycaster.intersectObjects(bench.maintPickMeshes, false)
+        .filter((h) => {
+          const pid = h.object.userData.maintPointId;
+          if (!pid || h.object.userData.disabled) return false;
+          // Ignore side latch hitbox when lid is already OPEN and user isn't holding the key
+          if (activeMaintTool !== 'key') {
+            if (pid === 'C_LID_LOCK' && zdj9.isLidOpen()) return false;
+            if (pid === 'D_LID_LOCK' && bench.isDMachineLidOpen()) return false;
+          }
+          return true;
+        });
+      if (mHits.length > 0) {
+        const pid = mHits[0].object.userData.maintPointId;
+        const gate = evaluatePointAccess(pid);
+        const meta = bench.getMaintPointMeta(pid);
+        if (gate.allowed) {
+          bench.setHoverHighlight(pid, 'valid');
+          renderer.domElement.style.cursor = 'pointer';
+          if (hoverBadgeEl && meta && !blindCardMode) {
+            hoverBadgeEl.hidden = false;
+            hoverBadgeEl.className = 'trn-vp-hover-badge is-valid';
+            hoverBadgeEl.textContent = `✓ [${MAINT_TOOL_LABELS[activeMaintTool]}] ${meta.label}`;
+          }
+        } else {
+          bench.setHoverHighlight(null, 'none');
+          renderer.domElement.style.cursor = 'not-allowed';
+          if (hoverBadgeEl && meta && !blindCardMode) {
+            hoverBadgeEl.hidden = false;
+            hoverBadgeEl.className = 'trn-vp-hover-badge is-locked';
+            hoverBadgeEl.textContent = `${gate.reason} · ${meta.label}`;
+          }
         }
-        renderer.domElement.style.cursor = 'pointer';
         return;
       }
-      bench.setHoverHighlight(null);
+      bench.setHoverHighlight(null, 'none');
+      if (hoverBadgeEl) hoverBadgeEl.hidden = true;
+    } else if (activeTool === 'key') {
+      const lidHits = raycaster.intersectObjects(bench.maintPickMeshes, false)
+        .filter((h) => !h.object.userData.disabled && h.object.userData.maintPointId === 'C_LID_LOCK');
+      if (lidHits.length > 0) {
+        bench.setHoverHighlight('C_LID_LOCK', 'valid');
+        renderer.domElement.style.cursor = 'pointer';
+        if (hoverBadgeEl && !blindCardMode) {
+          hoverBadgeEl.hidden = false;
+          hoverBadgeEl.className = 'trn-vp-hover-badge is-valid';
+          hoverBadgeEl.textContent = `✓ [🔑 专用钥匙] ${zdj9.isLidOpen() ? '合盖加锁 C机' : '开锁掀盖 C机'}`;
+        }
+        return;
+      }
+      bench.setHoverHighlight(null, 'none');
       if (hoverBadgeEl) hoverBadgeEl.hidden = true;
     }
     const hits = raycaster.intersectObjects(zdj9.partPickMeshes, false);
@@ -1408,9 +1729,26 @@ export function mountZdj9Trainer(container, options = {}) {
     getPointerNDC(e);
     raycaster.setFromCamera(pointer, camera);
     if (appMode === 'maintenance') {
-      const mHits = raycaster.intersectObjects(bench.maintPickMeshes, false);
-      if (mHits.length > 0 && mHits[0].object.userData.maintPointId) {
+      const mHits = raycaster.intersectObjects(bench.maintPickMeshes, false)
+        .filter((h) => {
+          const pid = h.object.userData.maintPointId;
+          if (!pid || h.object.userData.disabled) return false;
+          // Ignore side latch hitbox when lid is already OPEN and user isn't holding the key
+          if (activeMaintTool !== 'key') {
+            if (pid === 'C_LID_LOCK' && zdj9.isLidOpen()) return false;
+            if (pid === 'D_LID_LOCK' && bench.isDMachineLidOpen()) return false;
+          }
+          return true;
+        });
+      if (mHits.length > 0) {
         handleMaintenancePointClick(mHits[0].object.userData.maintPointId);
+        return;
+      }
+    } else if (activeTool === 'key') {
+      const lidHits = raycaster.intersectObjects(bench.maintPickMeshes, false)
+        .filter((h) => !h.object.userData.disabled && h.object.userData.maintPointId === 'C_LID_LOCK');
+      if (lidHits.length > 0) {
+        handleKeyToggle('C_LID');
         return;
       }
     }
@@ -1456,17 +1794,37 @@ export function mountZdj9Trainer(container, options = {}) {
     }
 
     if (crankSpinAnim.active) {
-      crankSpinAnim.phase = Math.min(1.0, crankSpinAnim.phase + dt * 0.75);
+      crankSpinAnim.phase = Math.min(1.0, crankSpinAnim.phase + dt * 0.72);
       const p = crankSpinAnim.phase;
       const reboundRad = (crankSpinAnim.targetReboundDeg * Math.PI) / 180;
-      const spinAngle = p < 0.75
-        ? (p / 0.75) * Math.PI * 4
-        : Math.PI * 4 - Math.sin(((p - 0.75) / 0.25) * Math.PI) * reboundRad;
+      const dir = crankSpinAnim.toPos >= crankSpinAnim.fromPos ? 1 : -1;
+      const driveT = Math.min(1.0, p / 0.76);
+      const curPos = THREE.MathUtils.lerp(crankSpinAnim.fromPos, crankSpinAnim.toPos, driveT);
+      const travelAngle = curPos * Math.PI * 4;
+      const spinAngle = p < 0.76
+        ? travelAngle
+        : travelAngle - dir * Math.sin(((p - 0.76) / 0.24) * Math.PI) * reboundRad;
+      lastCrankAngle = spinAngle;
       zdj9.setHandCrankState({ inserted: true, spinAngle });
-      cyclePos = Math.min(1.0, p / 0.75);
-      bench.setCycleState(cyclePos, p < 0.75, 1);
-      updatePosPill(cyclePos, p < 0.75);
-      if (p >= 1.0) crankSpinAnim.active = false;
+      cyclePos = curPos;
+      bench.setCycleState(cyclePos, p < 0.76, dir);
+      applySignalForCycle(cyclePos, p < 0.76);
+      syncHandCrankHud(p >= 0.76 ? crankSpinAnim.targetReboundDeg : null);
+      if (p >= 1.0) {
+        crankSpinAnim.active = false;
+        cyclePos = crankSpinAnim.toPos;
+        lastCrankAngle = cyclePos * Math.PI * 4;
+        zdj9.setHandCrankState({ inserted: true, spinAngle: lastCrankAngle });
+        bench.setCycleState(cyclePos, false, dir);
+        applySignalForCycle(cyclePos, false);
+        const gv = getActiveGapValues();
+        const isRev = cyclePos >= 0.5;
+        const cMm = isRev ? gv.cReverseMm : gv.cNormalMm;
+        const dMm = isRev ? gv.dReverseMm : gv.dNormalMm;
+        maintUI.setCrankStatus(`已手摇至${isRev ? '反位(F)' : '定位(D)'} · 回弹 ${crankSpinAnim.targetReboundDeg}° · C机缺口 ${cMm.toFixed(1)}mm / D机 ${dMm.toFixed(1)}mm`);
+        showLiveFeedback(`🔄 手摇到位：${isRev ? '反位(F)' : '定位(D)'} · C机缺口 ${cMm.toFixed(1)}mm / D机 ${dMm.toFixed(1)}mm`, 'ok');
+        syncHandCrankHud(crankSpinAnim.targetReboundDeg);
+      }
     }
 
     if (forceSlipTimer > 0) {
@@ -1527,6 +1885,18 @@ export function mountZdj9Trainer(container, options = {}) {
     setHintsHidden,
     isHintsHidden: () => hintsHidden,
     getMaintPointClientPos,
+    getLidStates: () => ({
+      cLidOpen: zdj9.isLidOpen(),
+      dLidOpen: bench.isDMachineLidOpen(),
+      cBoxOpen: bench.isCableBoxOpen('C'),
+      dBoxOpen: bench.isCableBoxOpen('D')
+    }),
+    getCrankState: () => ({
+      inserted: crankInserted,
+      cyclePos,
+      position: getCurrentPositionKey(),
+      gaps: getActiveGapValues()
+    }),
     getActiveScenario: () => activeScenario,
     setCycleRatio: (ratio) => {
       cyclePos = Math.max(0, Math.min(1, ratio));

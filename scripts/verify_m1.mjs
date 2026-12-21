@@ -103,12 +103,18 @@ page.on('console', (msg) => {
 await page.goto(pathToFileURL(offlineHtml).href, { waitUntil: 'load' });
 await page.waitForTimeout(900);
 
-// V6-1 Check: 3D floating hotspot labels MUST default to OFF (0 visible .trn-tp-pin)
+// V7 Check 1: Default CLOSED lids in Diagnosis Mode + V6 default-OFF pins
 const initPinCount = await page.locator('.trn-tp-pin:visible').count();
 const initToggleText = await page.textContent('#trn-btn-toggle-pins');
+const initDiagLids = await page.evaluate(() => window.__OPEN_ZDJ9_TRAINER__.getLidStates());
 if (initPinCount !== 0 || !initToggleText.includes('显示词条')) {
   throw new Error(`Expected 0 visible .trn-tp-pin on initial load (got ${initPinCount}) and button '显示词条' (got ${initToggleText})`);
 }
+if (initDiagLids.cLidOpen || initDiagLids.dLidOpen || initDiagLids.cBoxOpen || initDiagLids.dBoxOpen) {
+  throw new Error(`Expected all lids/boxes CLOSED by default, got: ${JSON.stringify(initDiagLids)}`);
+}
+await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_v7_default_closed.png') });
+
 // Turn pins ON for scripted Diagnosis Mode checks
 await page.click('#trn-btn-toggle-pins');
 await page.waitForTimeout(250);
@@ -117,8 +123,21 @@ if (shownDiagPins === 0) {
   throw new Error('Expected .trn-tp-pin to become visible after clicking #trn-btn-toggle-pins');
 }
 
-// A) Normal baseline: verify 6.5s readout + 380V ONLY during throw + normal AC 52.4V / DC 22.8V
+// A) Normal baseline: first confirm gate blocks measuring inside CLOSED lid!
 await page.click('#trn-btn-safety');
+await page.click('[data-tool="meter_287c"]');
+await page.click('.m287-range-btn[data-range="v_ac"]');
+await page.click('.trn-tp-pin[data-point-id="TERM_POWER_X1_X2"]');
+await page.waitForTimeout(200);
+const gateDiagMsg = await page.textContent('#trn-live-feedback');
+if (!gateDiagMsg.includes('未开') && !gateDiagMsg.includes('专用钥匙')) {
+  throw new Error(`Expected closed-lid gate block in Diagnosis Mode, got: ${gateDiagMsg}`);
+}
+// Open C-machine lid using dedicated signal key!
+await page.click('[data-tool="key"]');
+const cKeyPosDiag = await page.evaluate(() => window.__OPEN_ZDJ9_TRAINER__.getMaintPointClientPos('C_LID_LOCK'));
+await page.mouse.click(cKeyPosDiag.x, cKeyPosDiag.y);
+await page.waitForTimeout(1050);
 await page.click('[data-tool="meter_287c"]');
 await page.click('.m287-range-btn[data-range="v_ac"]');
 await page.click('.trn-tp-pin[data-point-id="TERM_POWER_X1_X2"]');
@@ -170,8 +189,10 @@ if (!jamBadge.includes('有隐患') || !jamBadge.includes('当时搬动到位'))
 
 // C) T6 scenario: verify Normal gap = 2.0mm vs Reverse fault-position gap = 3.8mm!
 await page.selectOption('#trn-scenario-select', 'ZDJ9-T6-NO-TAIL');
-await page.waitForTimeout(1200);
+await page.waitForTimeout(1000);
 await page.click('#trn-btn-safety');
+await page.click('[data-struct="openLid"]');
+await page.waitForTimeout(300);
 await page.click('[data-tool="feeler_gauge"]');
 await page.click('.trn-tp-pin[data-point-id="BP_GAP_CHECK"]');
 await page.waitForTimeout(200);
@@ -254,9 +275,13 @@ await page.waitForTimeout(200);
 // E) Switch to Routine Maintenance Mode via top-bar button
 await page.click('#trn-switch-maintenance');
 await page.waitForTimeout(1000);
-// Hide pins to capture default unobstructed Maintenance view & verify bottom job card is NOT blurred!
+// Hide pins to capture default unobstructed CLOSED-lid Maintenance view & verify bottom job card is NOT blurred!
 await page.click('#trn-btn-toggle-pins');
 await page.waitForTimeout(300);
+const mntInitLids = await page.evaluate(() => window.__OPEN_ZDJ9_TRAINER__.getLidStates());
+if (mntInitLids.cLidOpen || mntInitLids.dLidOpen || mntInitLids.cBoxOpen || mntInitLids.dBoxOpen) {
+  throw new Error(`Expected Maintenance Mode default lids CLOSED, got: ${JSON.stringify(mntInitLids)}`);
+}
 const mntCleanPins = await page.locator('.trn-tp-pin:visible').count();
 const mntInitBlindCard = await page.locator('.mnt-jobcard.is-blind-mode').count();
 if (mntCleanPins !== 0 || mntInitBlindCard !== 0) {
@@ -269,8 +294,44 @@ await page.waitForTimeout(200);
 await page.selectOption('#mnt-scenario-select', 'MAINT-HAZ-02');
 await page.waitForTimeout(600);
 
-// E1) Verify Priority Out-of-Order Guard: clicking Level 4 gap BEFORE Levels 0/0.5/1 triggers warning
+// V7 Check 2: Strict tool & closed-lid gating in Maintenance Mode
 await page.click('#mnt-btn-safety');
+// 2a) Active tool is 'key' -> clicking BOLT_MOUNT_FOOT MUST be blocked!
+await page.click('.trn-tp-pin[data-point-id="BOLT_MOUNT_FOOT"]');
+await page.waitForTimeout(150);
+const gateBoltMsg = await page.textContent('#trn-live-feedback');
+if (!gateBoltMsg.includes('小手锤')) {
+  throw new Error(`Expected key->bolt block mentioning 小手锤, got: ${gateBoltMsg}`);
+}
+// 2b) Active tool is 'hammer' -> clicking CABLE_BOX_XB MUST be blocked!
+await page.click('[data-mnt-tool="hammer"]');
+await page.click('.trn-tp-pin[data-point-id="CABLE_BOX_XB"]');
+await page.waitForTimeout(150);
+const gateBoxMsg = await page.textContent('#trn-live-feedback');
+if (!gateBoxMsg.includes('专用钥匙') && !gateBoxMsg.includes('287C')) {
+  throw new Error(`Expected hammer->cableBox block, got: ${gateBoxMsg}`);
+}
+// 2c) Active tool is 'feeler' while C lid is CLOSED -> clicking BP_GAP_CHECK MUST be blocked!
+await page.click('[data-mnt-tool="feeler"]');
+await page.click('.trn-tp-pin[data-point-id="BP_GAP_CHECK"]');
+await page.waitForTimeout(150);
+const gateLidMsg = await page.textContent('#trn-live-feedback');
+if (!gateLidMsg.includes('未开') && !gateLidMsg.includes('专用钥匙')) {
+  throw new Error(`Expected closed-lid gap block, got: ${gateLidMsg}`);
+}
+// 2d) Unlock C lid with 3D signal key & capture animation screenshot!
+await page.click('[data-mnt-tool="key"]');
+const cKeyPos = await page.evaluate(() => window.__OPEN_ZDJ9_TRAINER__.getMaintPointClientPos('C_LID_LOCK'));
+await page.mouse.click(cKeyPos.x, cKeyPos.y);
+await page.waitForTimeout(380);
+await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_v7_key_unlock.png') });
+await page.waitForTimeout(850);
+const afterCKey = await page.evaluate(() => window.__OPEN_ZDJ9_TRAINER__.getLidStates());
+if (!afterCKey.cLidOpen) {
+  throw new Error(`Expected C lid OPEN after key unlock, got: ${JSON.stringify(afterCKey)}`);
+}
+
+// E1) Verify Priority Out-of-Order Guard: clicking Level 4 gap (now unlocked!) BEFORE Levels 0/0.5/1 triggers warning
 await page.click('[data-mnt-tool="feeler"]');
 await page.click('.trn-tp-pin[data-point-id="BP_GAP_CHECK"]');
 await page.waitForTimeout(250);
@@ -285,8 +346,12 @@ await page.waitForTimeout(600);
 
 // Step 1: Radio call-and-response & safety confirmation (red beacon on)
 await page.click('#mnt-btn-safety');
+// Unlock C machine lid & C cable box with dedicated signal key
+await page.click('#mnt-btn-machine-lid');
+await page.click('#mnt-btn-cable-lid');
+await page.waitForTimeout(1050);
 
-// Step 2: HZ-12 Cable box open & 287C voltage check (51.9 V AC in HAZ scenario)
+// Step 2: Measure HZ-12 Cable box with 287C (51.9 V AC in HAZ scenario)
 await page.click('[data-mnt-tool="meter_287c"]');
 await page.click('.m287-range-btn[data-range="v_ac"]');
 await page.click('.trn-tp-pin[data-point-id="CABLE_BOX_XB"]');
@@ -344,18 +409,18 @@ if (!gauge4Txt.includes('4 mm') || !gauge4Txt.includes('未锁闭') || !gauge4Tx
 }
 await page.click('#mnt-btn-test-clear');
 
-// Step 6a: Cut off power -> insert hand crank -> spin rebound (48°) -> remove & restore
+// Step 6a: Cut off power -> insert hand crank -> bidirectional drive (D->F) -> check rebound (48°) -> remove & restore
 await page.click('#mnt-btn-power');
 await page.click('#mnt-btn-crank-in');
 await page.waitForTimeout(700);
-await page.click('#mnt-btn-crank-spin');
-await page.waitForTimeout(500);
+await page.click('#hc-btn-to-rev');
+await page.waitForTimeout(1650);
 const crankTxt = await page.textContent('#mnt-crank-status');
 if (!crankTxt.includes('48°')) {
   throw new Error(`Expected 48° tight rebound warning, got: ${crankTxt}`);
 }
 await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_maint_crank.png') });
-await page.click('#mnt-btn-crank-out');
+await page.click('#hc-btn-remove');
 await page.waitForTimeout(250);
 
 // Step 6b: Now Level 4 gap check is ALLOWED (Levels 0-2 complete!) -> Interactive Gap Gauge!
@@ -383,10 +448,13 @@ await page.waitForTimeout(300);
 const maintScore = Number(await page.textContent('.trn-eval-score').then((t) => t.split('/')[0]));
 await page.click('#trn-eval-close');
 
-// F) Test MAINT-PRIO-03 full priority flow + 4-step gap adjustment closure
+// F) Test MAINT-PRIO-03 full priority flow + bidirectional Hand Crank gap sync + 4-step gap adjustment closure
 await page.selectOption('#mnt-scenario-select', 'MAINT-PRIO-03');
 await page.waitForTimeout(600);
 await page.click('#mnt-btn-safety');
+await page.click('#mnt-btn-machine-lid');
+await page.click('#mnt-btn-cable-lid');
+await page.waitForTimeout(1000);
 await page.click('[data-mnt-tool="meter_287c"]');
 await page.click('.m287-range-btn[data-range="v_ac"]');
 await page.click('.trn-tp-pin[data-point-id="CABLE_BOX_XB"]');
@@ -405,18 +473,44 @@ await page.click('#mnt-btn-test-2mm');
 await page.click('#mnt-btn-test-4mm');
 await page.click('#mnt-btn-test-clear');
 await page.click('#mnt-btn-power');
+await page.click('[data-mnt-tool="crank"]');
 await page.click('#mnt-btn-crank-in');
-await page.waitForTimeout(300);
-await page.click('#mnt-btn-crank-spin');
-await page.click('#mnt-btn-crank-out');
+await page.waitForTimeout(650);
+// V7 Check 3: Bidirectional Hand Crank drives blades + syncs normal/reverse gap live!
+await page.click('#hc-btn-to-rev');
+await page.waitForTimeout(1650);
+const hcRevGap = await page.textContent('#hc-gap-val');
+const hcRevPill = await page.textContent('#trn-pos-pill');
+if (!hcRevGap.includes('3.4 mm') || !hcRevPill.includes('反位(F)')) {
+  throw new Error(`Expected crank at reverse showing 3.4 mm gap & 反位(F), got gap=${hcRevGap}, pill=${hcRevPill}`);
+}
+await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_v7_hand_crank_sync.png') });
+// Crank back to Normal (D) -> gap updates back to 2.0 mm!
+await page.click('#hc-btn-to-norm');
+await page.waitForTimeout(1650);
+const hcNormGap = await page.textContent('#hc-gap-val');
+const hcNormPill = await page.textContent('#trn-pos-pill');
+if (!hcNormGap.includes('2.0 mm') || !hcNormPill.includes('定位(D)')) {
+  throw new Error(`Expected crank at normal showing 2.0 mm gap & 定位(D), got gap=${hcNormGap}, pill=${hcNormPill}`);
+}
+// Scrub slider midway (50% = 360°) -> moving state
+await page.locator('#hc-slider').fill('360');
+await page.locator('#hc-slider').dispatchEvent('input');
+await page.waitForTimeout(150);
+const hcMidGap = await page.textContent('#hc-gap-val');
+if (!hcMidGap.includes('转换中')) {
+  throw new Error(`Expected crank midway showing 转换中, got: ${hcMidGap}`);
+}
+// Drive back to Reverse (F) -> 3.4 mm out-of-spec persists into Gap Gauge!
+await page.click('#hc-btn-to-rev');
+await page.waitForTimeout(1650);
+await page.click('#hc-btn-remove');
 await page.click('[data-mnt-cam="overview"]');
 await page.waitForTimeout(650);
 await page.click('[data-mnt-tool="feeler"]');
 await page.click('.trn-tp-pin[data-point-id="BP_GAP_CHECK"]');
 await page.waitForTimeout(450);
-// Switch to Reverse (F) inside virtualGapGauge where gap is 3.4 mm out-of-spec!
-await page.click('[data-gg-pos="reverse"]');
-await page.waitForTimeout(250);
+// Already at Reverse (F) from hand crank! Gap gauge MUST open directly on 3.4 mm!
 await page.click('#gg-btn-snap');
 await page.click('#gg-btn-confirm');
 await page.waitForTimeout(250);
@@ -466,7 +560,9 @@ if (!fmErrVal.includes('ERR') || !fmRedline.includes('15mm')) {
 await page.evaluate(() => window.__OPEN_ZDJ9_TRAINER__.loadMaintenanceScenario('MAINT-D-FORCE-04'));
 await page.waitForTimeout(700);
 await page.click('#mnt-btn-safety');
-await page.waitForTimeout(500);
+await page.click('#mnt-btn-machine-lid');
+await page.click('#mnt-btn-cable-lid');
+await page.waitForTimeout(1050);
 await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_turnout_frog_overview.png') });
 
 // Capture C-machine internal close-up proving NO central 28kN trailing protector
@@ -618,6 +714,9 @@ if (!gapCPos || !gapCPos.inView) {
 }
 await page.mouse.click(gapCPos.x, gapCPos.y);
 await page.waitForTimeout(950);
+if (!(await page.isVisible('.trn-gap-gauge'))) {
+  throw new Error('Expected virtualGapGauge to open after real 3D click on C-machine gap!');
+}
 const cTitle = await page.textContent('#gg-title');
 const cStd = await page.textContent('#gg-std');
 const cBadge = await page.textContent('#gg-stage-badge');
@@ -728,6 +827,9 @@ console.log(JSON.stringify({
   forceMeterStandalone: true,
   blindModeVerified: true,
   defaultPinsHiddenVerified: true,
+  defaultClosedLidVerified: true,
+  toolGatingVerified: true,
+  handCrankSyncVerified: true,
   gapGaugeCDVerified: true,
   steelRulerVerified: true,
   backMode

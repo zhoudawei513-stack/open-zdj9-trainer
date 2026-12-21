@@ -458,6 +458,41 @@ export function buildZdj9Machine(options = {}) {
     lidHingePivot.add(rightLatch);
   }
 
+  // Brass lock cylinder & 3D T-handle railway signal key mounted outside lid latch
+  const keyHolePlate = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.018, 16), brassGoldMat);
+  keyHolePlate.rotation.z = Math.PI / 2;
+  keyHolePlate.position.set(-W / 2 - 0.016, H / 2 - 0.012, 0);
+  machineRoot.add(keyHolePlate);
+
+  const keyHoleSlot = new THREE.Mesh(new THREE.BoxGeometry(0.020, 0.010, 0.010), rubberBlackMat);
+  keyHoleSlot.position.set(-W / 2 - 0.018, H / 2 - 0.012, 0);
+  machineRoot.add(keyHoleSlot);
+
+  const signalKeyGroupRef = new THREE.Group();
+  signalKeyGroupRef.name = 'ZDJ9_Signal_Key_3D';
+  signalKeyGroupRef.position.set(-W / 2 - 0.095, H / 2 - 0.012, 0);
+  signalKeyGroupRef.visible = false;
+  {
+    const keyShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.088, 12), machinedSteelMat);
+    keyShaft.rotation.z = Math.PI / 2;
+    keyShaft.position.x = 0.036;
+    signalKeyGroupRef.add(keyShaft);
+    const keyBit = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.009, 0.009), brassGoldMat);
+    keyBit.position.x = 0.078;
+    signalKeyGroupRef.add(keyBit);
+    const keyHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.0065, 0.0065, 0.078, 12), machinedSteelMat);
+    keyHandle.rotation.x = Math.PI / 2;
+    keyHandle.position.x = -0.008;
+    signalKeyGroupRef.add(keyHandle);
+    const keyTag = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.028, 0.042), safetyYellowMat);
+    keyTag.position.set(-0.008, -0.022, 0.022);
+    signalKeyGroupRef.add(keyTag);
+    const keyTagStripe = new THREE.Mesh(new THREE.BoxGeometry(0.007, 0.010, 0.036), redPaintMarkMat);
+    keyTagStripe.position.set(-0.008, -0.022, 0.022);
+    signalKeyGroupRef.add(keyTagStripe);
+  }
+  machineRoot.add(signalKeyGroupRef);
+
   // [03] Three-phase AC motor (horizontal longitudinal mount)
   let motorRotorRef;
   {
@@ -1299,11 +1334,12 @@ export function buildZdj9Machine(options = {}) {
 
   finalizePartMeshes();
 
-  // State machine
+  // State machine (default CLOSED lid — must unlock with dedicated signal key!)
   let targetExplode = 0.0;
   let currentExplode = 0.0;
-  let targetLidOpen = 1.0;
-  let currentLidOpen = 1.0;
+  let targetLidOpen = 0.0;
+  let currentLidOpen = 0.0;
+  let keyAnim = { active: false, phase: 0, openTarget: true, flipped: false };
   let selectedPartId = null;
   let hoveredPartId = null;
   let faultHighlightPartId = null;
@@ -1334,7 +1370,14 @@ export function buildZdj9Machine(options = {}) {
     }
   };
 
-  lidHingePivot.rotation.z = -1.75;
+  const triggerKeyAction = (openTarget) => {
+    const nextOpen = openTarget !== undefined ? Boolean(openTarget) : targetLidOpen < 0.5;
+    keyAnim = { active: true, phase: 0, openTarget: nextOpen, flipped: false };
+    signalKeyGroupRef.visible = true;
+    return nextOpen;
+  };
+
+  lidHingePivot.rotation.z = 0.0;
 
   const applyXrayAndLayerVisibility = () => {
     xrayGearboxMeshes.forEach((m) => {
@@ -1505,12 +1548,15 @@ export function buildZdj9Machine(options = {}) {
       p <= scenarioKinematics.jamWindow[1];
     const jamJitterZ = inJamWindow ? Math.sin(lastElapsed * 38.0) * 0.006 : 0.0;
 
-    // Indication-rod gap offset applies specifically when moving into the fault position
+    // Indication-rod gap offset applies whenever normal/reverse gap deviates from nominal (C=2mm, D=4mm)
+    const nomGapMm = hasTrailingProtector ? 4.0 : 2.0;
     const activeGapMm = p >= 0.5 ? scenarioKinematics.reverseGapMm : scenarioKinematics.normalGapMm;
-    const gapDeviationZ =
-      scenarioKinematics.mode === 't6_no_tail' && p >= 0.5
-        ? THREE.MathUtils.clamp((activeGapMm - 2.0) * 0.008 * Math.min(1, (p - 0.5) / 0.35), -0.025, 0.025)
-        : 0.0;
+    const endWeight = p >= 0.5
+      ? THREE.MathUtils.clamp((p - 0.5) / 0.35, 0, 1)
+      : THREE.MathUtils.clamp((0.5 - p) / 0.35, 0, 1);
+    const gapDeviationZ = Math.abs(activeGapMm - nomGapMm) > 0.05
+      ? THREE.MathUtils.clamp((activeGapMm - nomGapMm) * 0.008 * endWeight, -0.025, 0.025)
+      : 0.0;
 
     if (throwRodMoverRef) throwRodMoverRef.position.z = rodZ + trailShiftZ + jamJitterZ;
     if (intLinkRodMoverRef) intLinkRodMoverRef.position.z = rodZ + trailShiftZ + jamJitterZ;
@@ -1652,6 +1698,36 @@ export function buildZdj9Machine(options = {}) {
 
     lidHingePivot.rotation.z = -1.75 * currentLidOpen * (1 - currentExplode);
 
+    if (keyAnim.active) {
+      keyAnim.phase += dt / 0.85;
+      const kp = Math.min(1, keyAnim.phase);
+      if (kp < 0.28) {
+        const t = kp / 0.28;
+        signalKeyGroupRef.position.x = THREE.MathUtils.lerp(-W / 2 - 0.115, -W / 2 - 0.032, t);
+        signalKeyGroupRef.rotation.x = 0;
+      } else if (kp < 0.62) {
+        const t = (kp - 0.28) / 0.34;
+        signalKeyGroupRef.position.x = -W / 2 - 0.032;
+        signalKeyGroupRef.rotation.x = (keyAnim.openTarget ? 1 : -1) * t * (Math.PI / 2);
+        if (!keyAnim.flipped && t >= 0.45) {
+          keyAnim.flipped = true;
+          targetExplode = 0.0;
+          targetLidOpen = keyAnim.openTarget ? 1.0 : 0.0;
+          if (!keyAnim.openTarget && bareLockLayerEnabled) {
+            bareLockLayerEnabled = false;
+            applyXrayAndLayerVisibility();
+          }
+        }
+      } else if (kp < 1.0) {
+        const t = (kp - 0.62) / 0.38;
+        signalKeyGroupRef.position.x = THREE.MathUtils.lerp(-W / 2 - 0.032, -W / 2 - 0.115, t);
+        signalKeyGroupRef.rotation.x = (keyAnim.openTarget ? 1 : -1) * (1 - t) * (Math.PI / 2);
+      } else {
+        keyAnim.active = false;
+        signalKeyGroupRef.visible = false;
+      }
+    }
+
     ZDJ9_PARTS.forEach((p) => {
       const entry = partGroups[p.id];
       if (!entry) return;
@@ -1710,6 +1786,8 @@ export function buildZdj9Machine(options = {}) {
     hasTrailingProtector,
     partPickMeshes,
     setStructuralMode,
+    triggerKeyAction,
+    isLidOpen: () => targetLidOpen > 0.5,
     setExplodeRatio,
     getExplodeRatio: () => currentExplode,
     getTargetExplode: () => targetExplode,
