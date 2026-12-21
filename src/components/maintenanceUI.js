@@ -25,14 +25,15 @@ export function createMaintenanceUI(leftSlot, bottomSlot, scenarios, callbacks =
     </div>
 
     <div class="trn-section">
-      <div class="trn-kicker">6 FIELD TOOLS & METERS</div>
+      <div class="trn-kicker">7 FIELD TOOLS & METERS</div>
       <div class="mnt-tool-grid" role="group" aria-label="日常检修小工具与独立仪表">
-        <button type="button" class="trn-tool-btn is-active" data-mnt-tool="feeler">📏 塞尺</button>
+        <button type="button" class="trn-tool-btn" data-mnt-tool="ruler">📐 钢直尺</button>
+        <button type="button" class="trn-tool-btn is-active" data-mnt-tool="feeler">📏 缺口检查尺</button>
         <button type="button" class="trn-tool-btn" data-mnt-tool="hammer">🔨 小手锤</button>
         <button type="button" class="trn-tool-btn" data-mnt-tool="gauge_24">⚖️ 2/4/6mm锤</button>
         <button type="button" class="trn-tool-btn" data-mnt-tool="crank">🔄 手摇把</button>
         <button type="button" class="trn-tool-btn" data-mnt-tool="meter_287c">📟 287C 万用表</button>
-        <button type="button" class="trn-tool-btn" data-mnt-tool="force_gauge">🏋️ 拉力测试仪</button>
+        <button type="button" class="trn-tool-btn mnt-tool-wide" data-mnt-tool="force_gauge">🏋️ 拉力测试仪 (独立仪表)</button>
       </div>
     </div>
 
@@ -64,6 +65,7 @@ export function createMaintenanceUI(leftSlot, bottomSlot, scenarios, callbacks =
         <button type="button" class="trn-mini-btn" id="mnt-btn-machine-lid">开/关机盖</button>
         <button type="button" class="trn-mini-btn" id="mnt-btn-labels">引线标注</button>
       </div>
+      <button type="button" class="trn-mini-btn trn-btn-block" id="mnt-btn-hide-hints">🙈 隐藏提示名（真实盲测）</button>
       <div class="mnt-cam-grid-6">
         <button type="button" class="trn-mini-btn" data-mnt-cam="overview">总览</button>
         <button type="button" class="trn-mini-btn" data-mnt-cam="cable_box">C盒</button>
@@ -110,6 +112,7 @@ export function createMaintenanceUI(leftSlot, bottomSlot, scenarios, callbacks =
   const crankStatus = left.querySelector('#mnt-crank-status');
   const btnCableLid = left.querySelector('#mnt-btn-cable-lid');
   const btnLabels = left.querySelector('#mnt-btn-labels');
+  const btnHideHints = left.querySelector('#mnt-btn-hide-hints');
   const pctEl = bottom.querySelector('#mnt-pct');
   const barFill = bottom.querySelector('#mnt-bar-fill');
   const prioStrip = bottom.querySelector('#mnt-priority-strip');
@@ -145,6 +148,7 @@ export function createMaintenanceUI(leftSlot, bottomSlot, scenarios, callbacks =
   btnCableLid.addEventListener('click', () => callbacks.onToggleCableBox?.());
   left.querySelector('#mnt-btn-machine-lid').addEventListener('click', () => callbacks.onToggleMachineLid?.());
   btnLabels.addEventListener('click', () => callbacks.onToggleLabels?.());
+  btnHideHints.addEventListener('click', () => callbacks.onToggleHintsHidden?.());
 
   left.querySelectorAll('[data-mnt-cam]').forEach((b) => {
     b.addEventListener('click', () => callbacks.onSetCamera?.(b.dataset.mntCam));
@@ -213,6 +217,11 @@ export function createMaintenanceUI(leftSlot, bottomSlot, scenarios, callbacks =
       left.querySelectorAll('[data-mnt-tool]').forEach((x) => x.classList.toggle('is-active', x.dataset.mntTool === tool));
     },
     setLabelsActive: (on) => btnLabels.classList.toggle('is-active', on),
+    setHintsHiddenActive: (hidden) => {
+      btnHideHints.classList.toggle('is-active', hidden);
+      btnHideHints.textContent = hidden ? '🏷 显示提示名（退出盲测）' : '🙈 隐藏提示名（真实盲测）';
+      bottom.classList.toggle('is-blind-mode', hidden);
+    },
     setCableLidActive: (on) => btnCableLid.classList.toggle('is-active', on),
     setGaugeStatus: (txt) => { gaugeStatus.textContent = txt; },
     setCrankStatus: (txt) => { crankStatus.textContent = txt; },

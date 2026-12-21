@@ -542,6 +542,50 @@ await page.waitForTimeout(300);
 const forceScore = Number(await page.textContent('.trn-eval-score').then((t) => t.split('/')[0]));
 await page.click('#trn-eval-close');
 
+// H) V5 Feature Verification: Steel Ruler Macro + Cruciform Hammer + Dog-Leg Gap Gauge + Blind Mode
+// H1) Toggle blind mode (hide floating hotspot names & job card spoilers)
+await page.click('#mnt-btn-hide-hints');
+await page.waitForTimeout(250);
+const blindPinCount = await page.locator('.trn-tp-pin:visible').count();
+const hasBlindClass = await page.locator('.mnt-jobcard.is-blind-mode').count();
+if (blindPinCount !== 0 || hasBlindClass !== 1) {
+  throw new Error(`Expected blind mode to hide pins (${blindPinCount}) and apply .is-blind-mode (${hasBlindClass})`);
+}
+// Capture dog-leg gap check gauge with blind mode active!
+await page.evaluate(() => window.__OPEN_ZDJ9_TRAINER__.flyToPreset('gap_closeup'));
+await page.waitForTimeout(800);
+await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_gap_gauge_blind.png') });
+
+// Exit blind mode
+await page.click('#mnt-btn-hide-hints');
+await page.waitForTimeout(200);
+
+// H2) Steel Ruler Macro measurement at 1st traction point (C-machine 160 mm)
+await page.click('[data-mnt-tool="ruler"]');
+await page.waitForTimeout(850);
+const srVisible = await page.isVisible('.trn-steel-ruler');
+if (!srVisible) {
+  throw new Error('Expected interactive steel ruler HUD visible on macro zoom');
+}
+await page.click('#sr-btn-snap');
+await page.click('#sr-btn-confirm');
+await page.waitForTimeout(300);
+const srStatus = await page.textContent('#sr-status');
+if (!srStatus.includes('160 mm') || !srStatus.includes('符合标准')) {
+  throw new Error(`Expected steel ruler confirm 160 mm pass, got: ${srStatus}`);
+}
+await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_steel_ruler_macro.png') });
+await page.click('#sr-btn-exit');
+await page.waitForTimeout(350);
+
+// H3) Cruciform 2/4/6/10mm spring-shaft test hammer close-up
+await page.click('[data-mnt-tool="gauge_24"]');
+await page.click('#mnt-btn-test-2mm');
+await page.evaluate(() => window.__OPEN_ZDJ9_TRAINER__.flyToPreset('hammer_closeup'));
+await page.waitForTimeout(850);
+await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_cross_hammer.png') });
+await page.click('#mnt-btn-test-clear');
+
 // Switch back to Diagnosis Mode cleanly
 await page.click('#trn-switch-diagnosis');
 await page.waitForTimeout(400);
@@ -572,6 +616,8 @@ console.log(JSON.stringify({
   forcePct,
   forceScore,
   forceMeterStandalone: true,
+  blindModeVerified: true,
+  steelRulerVerified: true,
   backMode
 }, null, 2));
 

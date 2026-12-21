@@ -10,6 +10,9 @@ export function askRuleTutor({ scenario, flags, userQuestion = '', mode = 'teach
     if (q.includes('优先级') || q.includes('顺序') || q.includes('开程') || q.includes('假开程') || q.includes('框架') || q.includes('顶铁') || q.includes('三道缝')) {
       return '道岔调整铁律（严禁倒序）：先工务（框架尺寸/顶铁<1.5mm/滑床板无吊空/三道缝）→ 0级开程(C机160±3mm/D机70±3mm) → 0.5级密贴长度(尖端≤0.2mm/中段≤1mm防假开程) → 1级2/4mm安全试验 → 1.5级摩擦力(5.0–5.6kN) → 2级反弹 → 3级宏观密贴 → 4级表示缺口。开程不达标，暂停一切后续调整！';
     }
+    if (q.includes('直尺') || q.includes('隐藏') || q.includes('盲测') || q.includes('十字锤') || q.includes('缺口尺')) {
+      return '真实实训操作提示：① 点击左侧「🙈 隐藏提示名」可隐藏所有 3D 浮标与工序文字，直接点击 3D 钢轨/电缆盒/螺栓/转辙机完成真实盲测；② 切换【📐 钢直尺】并点击一牵或二牵开程测点，镜头将自动推近至俯视特写并弹出 300mm 钢直尺读数游标（C机 160±3 mm / D机 70±3 mm）；③ 2/4/6/10mm 十字弹簧柄试验锤与双弯头折杆式缺口检查尺已按实拍比例建模。';
+    }
     if (q.includes('d机') || q.includes('二牵') || q.includes('挤脱') || q.includes('6mm') || q.includes('70') || q.includes('刨切点') || q.includes('同步') || q.includes('岔心')) {
       return 'C 机与 D 机外形架构一致且同向安装，D 机位于 C 机后方（远离尖轨尖端朝向岔心方向），每台转辙机各配独立 HZ-12 电缆盒。核心结构差异：C 机（一牵）为不可挤型，不装挤脱器；D 机（二牵）为可挤型，中央集成 28±2 kN 挤脱器总成！D 机标准：开程 70±3 mm、缺口 4±0.5 mm、摩擦力 7.6–8.2 kN、刨切点 6 mm 不锁闭。';
     }

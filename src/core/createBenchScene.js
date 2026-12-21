@@ -66,8 +66,95 @@ export const CAMERA_PRESETS = {
     label: '手摇孔',
     pos: [-1.74, 1.26, 0.32],
     target: [-0.90, 1.01, 0.32]
+  },
+  stroke_c_macro: {
+    label: '一牵开程特写',
+    pos: [0.64, 1.54, 0.62],
+    target: [0.62, 0.96, 0.58]
+  },
+  stroke_d_macro: {
+    label: '二牵开程特写',
+    pos: [0.64, 1.54, -0.58],
+    target: [0.62, 0.96, -0.60]
+  },
+  hammer_closeup: {
+    label: '试验锤特写',
+    pos: [0.46, 1.38, 1.18],
+    target: [0.05, 1.04, 0.88]
   }
 };
+
+function createBladeEngraveTexture(label) {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 256, 128);
+  g.addColorStop(0, '#cfd6df');
+  g.addColorStop(0.5, '#e6ecf3');
+  g.addColorStop(1, '#b8c2ce');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 128);
+  // Subtle brushed metal grain
+  ctx.strokeStyle = 'rgba(70, 82, 98, 0.12)';
+  ctx.lineWidth = 1;
+  for (let y = 0; y < 128; y += 4) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(256, y);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(60, 72, 88, 0.35)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(4, 4, 248, 120);
+  ctx.fillStyle = '#242b35';
+  ctx.font = '800 54px "Consolas", "Segoe UI", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, 128, 66);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createSteelRulerTexture() {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 0, 128);
+  g.addColorStop(0, '#dce3ec');
+  g.addColorStop(0.5, '#eef3f8');
+  g.addColorStop(1, '#c4cdd8');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 1024, 128);
+  ctx.fillStyle = '#18202c';
+  ctx.strokeStyle = '#18202c';
+  ctx.font = '700 22px Consolas, monospace';
+  ctx.textAlign = 'center';
+  const maxMm = 200;
+  for (let mm = 0; mm <= maxMm; mm++) {
+    const x = 32 + (mm / maxMm) * 960;
+    const is10 = mm % 10 === 0;
+    const is5 = mm % 5 === 0;
+    ctx.lineWidth = is10 ? 2.6 : 1.3;
+    const h = is10 ? 44 : is5 ? 30 : 18;
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, h);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x, 128);
+    ctx.lineTo(x, 128 - (is10 ? 28 : 14));
+    ctx.stroke();
+    if (is10 && mm % 20 === 0) {
+      ctx.fillText(String(mm), x, 72);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
 
 function createHz12LidTexture(text = 'HZ-12') {
   const c = document.createElement('canvas');
@@ -361,27 +448,50 @@ export function createBenchScene(scene) {
   wingLeft.rotation.y = -0.05;
   frogGroup.add(wingLeft);
   const wingRight = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.072, 0.036), railBrightMat);
-  wingRight.position.set(0.28, 0.946, -0.076);
-  wingRight.rotation.y = 0.24;
+  wingRight.position.set(0.26, 0.946, -0.095);
+  wingRight.rotation.y = -0.32;
   frogGroup.add(wingRight);
 
-  // Straight Check / Guard Rail (直股护轨) opposite the frog
+  // Straight Check / Guard Rail (直股护轨) parallel inside left main rail
   const guardStraight = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.072, 0.032), railSteelMat);
   guardStraight.position.set(FROG_X, 0.946, -0.095);
   benchGroup.add(guardStraight);
   [FROG_X + 0.72, FROG_X - 0.72].forEach((gx, idx) => {
     const flare = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.072, 0.030), railSteelMat);
-    flare.position.set(gx, 0.946, -0.115);
-    flare.rotation.y = idx === 0 ? 0.22 : -0.22;
+    flare.position.set(gx, 0.946, -0.118);
+    flare.rotation.y = idx === 0 ? 0.24 : -0.24;
     benchGroup.add(flare);
   });
 
-  // Curved Check / Guard Rail (曲股护轨) along diverging inner rail opposite the frog
-  const gDivZ = zDivInner(FROG_X) + 0.082;
-  const guardCurved = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.072, 0.032), railSteelMat);
-  guardCurved.position.set(FROG_X, 0.946, gDivZ);
-  guardCurved.rotation.y = 0.36;
-  benchGroup.add(guardCurved);
+  // Curved Check / Guard Rail (右侧曲股护轮轨) symmetric & parallel inside diverging rail (zDivInner + 0.080)
+  const gcStartX = -3.05;
+  const gcEndX = -4.35;
+  const gcSegs = 8;
+  for (let i = 0; i < gcSegs; i++) {
+    const x0 = THREE.MathUtils.lerp(gcStartX, gcEndX, i / gcSegs);
+    const x1 = THREE.MathUtils.lerp(gcStartX, gcEndX, (i + 1) / gcSegs);
+    const z0 = zDivInner(x0) + 0.080;
+    const z1 = zDivInner(x1) + 0.080;
+    const segLen = Math.hypot(x1 - x0, z1 - z0) + 0.008;
+    const angY = -Math.atan2(z1 - z0, x1 - x0);
+    const gSeg = new THREE.Mesh(new THREE.BoxGeometry(segLen, 0.072, 0.032), railSteelMat);
+    gSeg.position.set((x0 + x1) / 2, 0.946, (z0 + z1) / 2);
+    gSeg.rotation.y = angY;
+    benchGroup.add(gSeg);
+  }
+  // Inward-flared ends on right curved guard rail mirroring left guard rail
+  [
+    { x: gcStartX + 0.08, xRef: gcStartX, flareSign: -1 },
+    { x: gcEndX - 0.08, xRef: gcEndX, flareSign: 1 }
+  ].forEach(({ x, xRef, flareSign }) => {
+    const dx = 0.1;
+    const dz = zDivInner(xRef + dx) - zDivInner(xRef);
+    const baseAngY = -Math.atan2(dz, dx);
+    const flare = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.072, 0.030), railSteelMat);
+    flare.position.set(x, 0.946, zDivInner(x) + 0.106);
+    flare.rotation.y = baseAngY + flareSign * 0.24;
+    benchGroup.add(flare);
+  });
 
   // 8) Tapered Movable Switch Blades (尖轨: toe X=+1.05 -> heel X=-1.35, 2.40m long)
   const POS_NORMAL_Z = -0.43;
@@ -705,26 +815,154 @@ export function createBenchScene(scene) {
   sigMast.add(yellowLens);
   benchGroup.add(sigMast);
 
-  // 13) Test Gauge Blocks (2mm/4mm at C-machine toe, 6mm at D-machine planing point) & 15mm Force Rig
-  const gaugeBlockGroup = new THREE.Group();
-  gaugeBlockGroup.position.set(0.88, 0.96, -0.045);
-  gaugeBlockGroup.visible = false;
-  const gaugeHeadMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.3, metalness: 0.5 });
-  const gaugeHead = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.072, 0.024), gaugeHeadMat);
-  gaugeBlockGroup.add(gaugeHead);
-  const gaugeHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.20, 10), steelDarkMat);
-  gaugeHandle.position.y = 0.13;
-  gaugeBlockGroup.add(gaugeHandle);
-  benchGroup.add(gaugeBlockGroup);
+  // 13) Photo-accurate 3D Tools:
+  //   (a) Cruciform 2/4/6/10mm spring-shaft test hammer with yellow looped D-handle
+  //   (b) Dog-leg matte-black bent-rod gap check gauge with twin stainless steel tips
+  //   (c) 300mm stainless-steel engraved opening-stroke ruler
+  const buildCrossTestHammer = () => {
+    const rootG = new THREE.Group();
+    rootG.name = 'Cross_Test_Hammer_24610';
+    const stainlessMat = new THREE.MeshStandardMaterial({ color: 0xd4dce6, roughness: 0.22, metalness: 0.90 });
+    const nylonWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.38, metalness: 0.04 });
+    const yellowGripMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.28, metalness: 0.08 });
 
-  const gauge6mmGroup = new THREE.Group();
-  gauge6mmGroup.position.set(-0.52, 0.96, -0.045);
-  gauge6mmGroup.visible = false;
-  gauge6mmGroup.add(new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.076, 0.048), new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.3, metalness: 0.45 })));
-  const gauge6Handle = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.0085, 0.22, 10), steelDarkMat);
-  gauge6Handle.position.y = 0.14;
-  gauge6mmGroup.add(gauge6Handle);
-  benchGroup.add(gauge6mmGroup);
+    const headPivot = new THREE.Group();
+    rootG.add(headPivot);
+
+    // Center hub + protruding bolt + nylon washer + stainless hex lock nut
+    const hub = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.038, 0.018), stainlessMat);
+    headPivot.add(hub);
+    const washer = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.005, 16), nylonWhiteMat);
+    washer.rotation.x = Math.PI / 2;
+    washer.position.z = -0.011;
+    headPivot.add(washer);
+    const hexNut = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.012, 6), stainlessMat);
+    hexNut.rotation.x = Math.PI / 2;
+    hexNut.position.z = -0.018;
+    headPivot.add(hexNut);
+    const boltTip = new THREE.Mesh(new THREE.CylinderGeometry(0.0065, 0.0065, 0.016, 12), stainlessMat);
+    boltTip.rotation.x = Math.PI / 2;
+    boltTip.position.z = -0.020;
+    headPivot.add(boltTip);
+
+    // 4 cruciform engraved stainless blades: +Y=2mm, -Y=4mm, -X=6mm, +X=10mm
+    const makeBlade = (label, len, width, thick, pos, rotZ) => {
+      const lblMat = new THREE.MeshStandardMaterial({
+        map: createBladeEngraveTexture(label),
+        roughness: 0.24,
+        metalness: 0.86
+      });
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(width, len, thick),
+        [stainlessMat, stainlessMat, stainlessMat, stainlessMat, lblMat, lblMat]
+      );
+      mesh.position.set(pos[0], pos[1], pos[2]);
+      mesh.rotation.z = rotZ;
+      mesh.castShadow = true;
+      return mesh;
+    };
+    headPivot.add(makeBlade('2mm', 0.072, 0.034, 0.004, [0, 0.052, 0], 0));
+    headPivot.add(makeBlade('4mm', 0.072, 0.034, 0.008, [0, -0.052, 0], 0));
+    headPivot.add(makeBlade('6mm', 0.072, 0.034, 0.012, [-0.052, 0, 0], Math.PI / 2));
+    headPivot.add(makeBlade('10mm', 0.072, 0.034, 0.018, [0.052, 0, 0], -Math.PI / 2));
+
+    // Coiled helical flexible steel spring midsection extending along +Z
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.026, 14), stainlessMat);
+    collar.rotation.x = Math.PI / 2;
+    collar.position.z = 0.022;
+    rootG.add(collar);
+    for (let i = 0; i < 14; i++) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.0115, 0.0024, 6, 16), stainlessMat);
+      ring.position.z = 0.038 + i * 0.0075;
+      rootG.add(ring);
+    }
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.0075, 0.0075, 0.09, 12), stainlessMat);
+    stem.rotation.x = Math.PI / 2;
+    stem.position.z = 0.185;
+    rootG.add(stem);
+
+    // Bright safety-yellow dip-coated oval D-ring looped handle
+    const handleG = new THREE.Group();
+    handleG.position.z = 0.255;
+    rootG.add(handleG);
+    [-0.018, 0.018].forEach((hx) => {
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.11, 12), yellowGripMat);
+      bar.rotation.x = Math.PI / 2;
+      bar.position.set(hx, 0, 0.045);
+      handleG.add(bar);
+    });
+    const frontArc = new THREE.Mesh(new THREE.TorusGeometry(0.018, 0.008, 10, 18, Math.PI), yellowGripMat);
+    frontArc.rotation.x = -Math.PI / 2;
+    frontArc.rotation.z = Math.PI;
+    frontArc.position.set(0, 0, -0.010);
+    handleG.add(frontArc);
+    const backArc = new THREE.Mesh(new THREE.TorusGeometry(0.018, 0.008, 10, 18, Math.PI), yellowGripMat);
+    backArc.rotation.x = -Math.PI / 2;
+    backArc.position.set(0, 0, 0.10);
+    handleG.add(backArc);
+
+    return { group: rootG, headPivot };
+  };
+
+  const crossHammer = buildCrossTestHammer();
+  crossHammer.group.position.set(0.88, 1.055, -0.045);
+  crossHammer.group.rotation.x = -0.48; // handle angled upward/outward cleanly above rail
+  crossHammer.group.visible = false;
+  benchGroup.add(crossHammer.group);
+
+  // Authentic dog-leg bent-rod indication gap check gauge (Photo 3)
+  const buildGapCheckGauge = () => {
+    const g = new THREE.Group();
+    g.name = 'Gap_Check_Gauge_DogLeg';
+    const blackRodMat = new THREE.MeshStandardMaterial({ color: 0x181b20, roughness: 0.62, metalness: 0.35 });
+    const tipSteelMat = new THREE.MeshStandardMaterial({ color: 0xd8e0ea, roughness: 0.18, metalness: 0.92 });
+
+    // Central matte-black straight shaft
+    const mainRod = new THREE.Mesh(new THREE.CylinderGeometry(0.0052, 0.0052, 0.28, 12), blackRodMat);
+    mainRod.rotation.z = Math.PI / 2;
+    g.add(mainRod);
+
+    // Symmetric ~35° dog-leg bent necks + twin bright machined gauge tips
+    [-1, 1].forEach((dir) => {
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.0052, 0.0052, 0.072, 12), blackRodMat);
+      neck.position.set(dir * 0.162, -0.025, 0);
+      neck.rotation.z = dir * -0.82;
+      g.add(neck);
+
+      const tipThick = dir < 0 ? 0.004 : 0.006; // go / no-go calibrated dual steel tips
+      const tip = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.011, tipThick), tipSteelMat);
+      tip.position.set(dir * 0.205, -0.068, 0);
+      tip.rotation.z = Math.PI / 2;
+      tip.castShadow = true;
+      g.add(tip);
+    });
+    return g;
+  };
+  const gapGaugeGroup = buildGapCheckGauge();
+  gapGaugeGroup.position.set(C_X + 0.105, 1.11, 0.13);
+  gapGaugeGroup.rotation.set(0.18, 1.12, -0.42);
+  gapGaugeGroup.visible = false;
+  benchGroup.add(gapGaugeGroup);
+
+  // 300mm stainless-steel engraved opening-stroke ruler laid across open blade flangeway
+  const steelRulerGroup = new THREE.Group();
+  steelRulerGroup.name = 'Steel_Ruler_300mm';
+  const rulerTopMat = new THREE.MeshStandardMaterial({
+    map: createSteelRulerTexture(),
+    roughness: 0.22,
+    metalness: 0.85
+  });
+  const rulerSideMat = new THREE.MeshStandardMaterial({ color: 0xc8d2de, roughness: 0.3, metalness: 0.85 });
+  const rulerMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(0.036, 0.004, 0.34),
+    [rulerSideMat, rulerSideMat, rulerTopMat, rulerSideMat, rulerSideMat, rulerSideMat]
+  );
+  rulerMesh.castShadow = true;
+  steelRulerGroup.add(rulerMesh);
+  steelRulerGroup.rotation.y = 0.0;
+  steelRulerGroup.position.set(C_X + 0.08, 0.992, -0.57);
+  steelRulerGroup.visible = false;
+  benchGroup.add(steelRulerGroup);
 
   const forceRigGroup = new THREE.Group();
   forceRigGroup.name = 'FY15K_Force_Rig';
@@ -771,6 +1009,14 @@ export function createBenchScene(scene) {
   anchorRailFit.position.set(0.98, 1.02, -0.06);
   benchGroup.add(anchorRailFit);
 
+  const anchorStrokeC = new THREE.Object3D();
+  anchorStrokeC.position.set(C_X + 0.08, 1.03, -0.58);
+  benchGroup.add(anchorStrokeC);
+
+  const anchorStrokeD = new THREE.Object3D();
+  anchorStrokeD.position.set(D_X + 0.08, 1.03, -0.58);
+  benchGroup.add(anchorStrokeD);
+
   const anchorGauge24 = new THREE.Object3D();
   anchorGauge24.position.set(0.88, 1.05, -0.045);
   benchGroup.add(anchorGauge24);
@@ -778,6 +1024,36 @@ export function createBenchScene(scene) {
   const anchorDMachine = new THREE.Object3D();
   anchorDMachine.position.set(D_X, 1.14, 0.46);
   benchGroup.add(anchorDMachine);
+
+  // Direct 3D clickable hitboxes (work even when floating hotspot labels are hidden!)
+  const maintPickMeshes = [];
+  const tagGroupForPick = (grp, pointId) => {
+    grp.traverse((child) => {
+      if (child.isMesh) {
+        child.userData.maintPointId = pointId;
+        maintPickMeshes.push(child);
+      }
+    });
+  };
+  tagGroupForPick(cCableBox.group, 'CABLE_BOX_XB');
+  tagGroupForPick(dCableBox.group, 'D_CABLE_BOX_XB');
+  hangingBoltMeshes.forEach((m) => {
+    m.userData.maintPointId = 'BOLT_HANGING_IRON';
+    maintPickMeshes.push(m);
+  });
+  const invisMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.0, depthWrite: false });
+  const addHitBox = (size, pos, pointId) => {
+    const hb = new THREE.Mesh(new THREE.BoxGeometry(...size), invisMat);
+    hb.position.set(...pos);
+    hb.userData.maintPointId = pointId;
+    benchGroup.add(hb);
+    maintPickMeshes.push(hb);
+  };
+  addHitBox([0.28, 0.14, 0.34], [C_X + 0.08, 0.98, -0.58], 'STROKE_C_POINT');
+  addHitBox([0.28, 0.14, 0.34], [D_X + 0.08, 0.98, -0.58], 'STROKE_D_POINT');
+  addHitBox([0.32, 0.12, 0.18], [0.98, 0.98, -0.06], 'RAIL_FIT_CHECK');
+  addHitBox([0.52, 0.24, 0.68], [D_X, 0.98, 0.48], 'D_MACHINE_CHECK');
+  addHitBox([0.22, 0.16, 0.22], [C_X + 0.24, 0.92, 0.20], 'BOLT_MOUNT_FOOT');
 
   const anchorForcePoint = new THREE.Object3D();
   anchorForcePoint.position.set(-0.56, 1.06, -0.05);
@@ -839,20 +1115,34 @@ export function createBenchScene(scene) {
 
   const setSafetyBeaconActive = (active) => { safetyBeaconActive = Boolean(active); };
 
+  let gapGaugeActive = false;
+
   const setGaugeBlock = (mode = 'none') => {
-    gaugeBlockGroup.visible = false;
-    gauge6mmGroup.visible = false;
+    crossHammer.group.visible = false;
     if (mode === '2mm') {
-      gaugeBlockGroup.visible = true;
-      gaugeHeadMat.color.setHex(0x22c55e);
-      gaugeHead.scale.z = 1.0;
+      crossHammer.group.visible = true;
+      crossHammer.group.position.set(0.88, 1.055, -0.045);
+      crossHammer.headPivot.rotation.z = Math.PI; // 2mm blade downward
     } else if (mode === '4mm') {
-      gaugeBlockGroup.visible = true;
-      gaugeHeadMat.color.setHex(0xff4d4f);
-      gaugeHead.scale.z = 1.8;
+      crossHammer.group.visible = true;
+      crossHammer.group.position.set(0.88, 1.055, -0.045);
+      crossHammer.headPivot.rotation.z = 0; // 4mm blade downward
     } else if (mode === '6mm') {
-      gauge6mmGroup.visible = true;
+      crossHammer.group.visible = true;
+      crossHammer.group.position.set(-0.52, 1.055, -0.045);
+      crossHammer.headPivot.rotation.z = -Math.PI / 2; // 6mm blade downward
     }
+  };
+
+  const setGapGaugeVisible = (visible, machine = 'C') => {
+    gapGaugeActive = Boolean(visible);
+    gapGaugeGroup.visible = gapGaugeActive;
+    gapGaugeGroup.position.set((machine === 'D' ? D_X : C_X) + 0.105, 1.11, 0.13);
+  };
+
+  const setSteelRulerState = ({ visible = false, machine = 'C' } = {}) => {
+    steelRulerGroup.visible = Boolean(visible);
+    steelRulerGroup.position.set((machine === 'D' ? D_X : C_X) + 0.08, 0.992, -0.57);
   };
 
   const setForceRigState = ({ inserted = false, targetMachine = 'D', slipping = false } = {}) => {
@@ -877,6 +1167,8 @@ export function createBenchScene(scene) {
       { id: 'BOLT_MOUNT_FOOT', label: '转辙机安装螺栓', toolHint: 'hammer', worldPos: zdj9.getMaintenanceLocalAnchor('BOLT_MOUNT_FOOT') },
       { id: 'BOLT_HANGING_IRON', label: '钢枕吊铁螺栓', toolHint: 'hammer', worldPos: readPos(anchorHangingBolt) },
       { id: 'RAIL_FIT_CHECK', label: '开程与密贴长度[0/0.5级]', toolHint: 'feeler', worldPos: readPos(anchorRailFit) },
+      { id: 'STROKE_C_POINT', label: '一牵开程[直尺160mm]', toolHint: 'ruler', worldPos: readPos(anchorStrokeC) },
+      { id: 'STROKE_D_POINT', label: '二牵开程[直尺70mm]', toolHint: 'ruler', worldPos: readPos(anchorStrokeD) },
       { id: 'BP_GAP_CHECK', label: '表示缺口[第4级]', toolHint: 'feeler', worldPos: gapAnchor },
       { id: 'GAUGE_24_POINT', label: '2/4mm 安全试验[第1级]', toolHint: 'gauge_24', worldPos: readPos(anchorGauge24) },
       { id: 'HAND_CRANK_PORT', label: '手摇把插孔[第2级反弹]', toolHint: 'crank', worldPos: zdj9.getMaintenanceLocalAnchor('HAND_CRANK_PORT') },
@@ -931,6 +1223,10 @@ export function createBenchScene(scene) {
       sigYellowMat.emissiveIntensity = 0.12;
     }
 
+    if (gapGaugeActive) {
+      gapGaugeGroup.position.y = 1.105 + Math.sin(elapsed * 3.0) * 0.008;
+    }
+
     zdj9.update(dt, elapsed);
     zdj9D.update(dt, elapsed);
   };
@@ -950,7 +1246,10 @@ export function createBenchScene(scene) {
     setDMachineLidOpen,
     setSafetyBeaconActive,
     setGaugeBlock,
+    setGapGaugeVisible,
+    setSteelRulerState,
     setForceRigState,
+    maintPickMeshes,
     pulseHangingBolts,
     getMaintenanceAnchors,
     update

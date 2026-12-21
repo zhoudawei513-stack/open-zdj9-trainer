@@ -30,6 +30,7 @@ export function createTestPointOverlay(layerEl, callbacks = {}) {
   layerEl.appendChild(probeCard);
 
   let showPartLabels = false;
+  let hotspotLabelsHidden = false;
   let activeTool = 'inspect';
   let activeScenario = null;
   let customModeHotspots = false;
@@ -210,6 +211,7 @@ export function createTestPointOverlay(layerEl, callbacks = {}) {
 
     // 2) Interactive test-point hotspots with anti-overlap pill separation
     tpBtnMap.forEach((btn) => { btn.style.display = 'none'; });
+    if (hotspotLabelsHidden) return;
     const tpSpecs = activeScenario?.testPoints || {};
     const visibleTps = [];
     tpAnchors.forEach((tp) => {
@@ -315,6 +317,8 @@ export function createTestPointOverlay(layerEl, callbacks = {}) {
   return {
     setShowPartLabels: (on) => { showPartLabels = Boolean(on); },
     isShowPartLabels: () => showPartLabels,
+    setHotspotLabelsHidden: (hidden) => { hotspotLabelsHidden = Boolean(hidden); },
+    isHotspotLabelsHidden: () => hotspotLabelsHidden,
     setActiveTool: (tool) => { activeTool = tool; },
     setCustomModeHotspots: (enabled) => {
       customModeHotspots = Boolean(enabled);

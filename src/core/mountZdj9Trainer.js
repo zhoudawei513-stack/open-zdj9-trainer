@@ -11,6 +11,7 @@ import { createTutorPanel } from '../components/tutorPanel.js';
 import { createEvaluationSheet } from '../components/evaluationSheet.js';
 import { createVirtual287CMeter } from '../components/virtual287CMeter.js';
 import { createVirtualForceMeter } from '../components/virtualForceMeter.js';
+import { createVirtualSteelRuler } from '../components/virtualSteelRuler.js';
 import { createAssessmentEngine } from '../services/assessmentEngine.js';
 import { createMaintenanceEngine } from '../services/maintenanceEngine.js';
 import { createTutorAdapter } from '../services/tutorAdapter.js';
@@ -138,6 +139,7 @@ export function mountZdj9Trainer(container, options = {}) {
   let forceSlipTimer = 0.0;
   let forceMeasuredFwd = { C: null, D: null };
   let forceMeasuredRev = { C: null, D: null };
+  let hintsHidden = false;
 
   const camTargetPos = new THREE.Vector3(...CAMERA_PRESETS.overview.pos);
   const camTargetLook = new THREE.Vector3(...CAMERA_PRESETS.overview.target);
@@ -212,12 +214,66 @@ export function mountZdj9Trainer(container, options = {}) {
     }
   });
 
+  // Interactive macro 300mm steel ruler for opening-stroke measurement (C & D traction points)
+  const steelRuler = createVirtualSteelRuler(viewportEl, {
+    onConfirm: ({ machine, measuredMm, ok }) => {
+      if (!ok) return;
+      const st = maintEngine.getState();
+      if (machine === 'D') {
+        st.checkedDMachine = true;
+        maintEngine.record('ruler_stroke_d', `钢直尺近景实测二牵(D机)开程 → ${measuredMm} mm（合格）`);
+        overlay.markChecked('STROKE_D_POINT');
+      } else {
+        st.checkedRailFit = true;
+        maintEngine.record('ruler_stroke_c', `钢直尺近景实测一牵(C机)开程 → ${measuredMm} mm（合格）`);
+        overlay.markChecked('STROKE_C_POINT');
+      }
+      syncMaintSteps();
+    },
+    onExit: () => {
+      bench.setSteelRulerState({ visible: false });
+      flyToPreset('overview');
+    }
+  });
+
+  const openSteelRulerFor = (machine = 'C') => {
+    const st = maintEngine.getState();
+    if (!st.safetyConfirmed) {
+      const rl = maintEngine.triggerRedLine('NO_SAFETY_CONFIRM', '未执行联控与安全确认即测量道岔开程！');
+      maintUI.showRedLine(`${rl.message}${rl.penalty > 0 ? `（扣 ${rl.penalty} 分）` : ''}`);
+      syncMaintSteps();
+      return;
+    }
+    meter.hide();
+    forceMeter.hide();
+    overlay.hideProbe();
+    bench.setGapGaugeVisible(false);
+    activeMaintTool = 'ruler';
+    maintUI.setToolActive('ruler');
+    overlay.setActiveTool('ruler');
+    const isD = machine === 'D';
+    // Ensure switch blades are open at far stock rail so ruler spans the open flangeway cleanly
+    cyclePos = 1.0;
+    bench.setCycleState(1.0, false, 1);
+    bench.setSteelRulerState({ visible: true, machine: isD ? 'D' : 'C' });
+    flyToPreset(isD ? 'stroke_d_macro' : 'stroke_c_macro');
+    steelRuler.open({
+      machine: isD ? 'D' : 'C',
+      strokeMm: isD ? activeMaintScenario.dMachine.strokeMm : activeMaintScenario.railFit.strokeMm,
+      standard: isD ? activeMaintScenario.dMachine.strokeStd : activeMaintScenario.strokeStd,
+      blindMode: hintsHidden
+    });
+  };
+
   // Standalone portable digital Traction / Friction Force Gauge (FY-15K)
   // Physically independent instrument — NEVER nested inside 287C.
   const openForceMeterFor = (targetMachine = null) => {
     const m = targetMachine || forceMeter.getMachine();
     forceMeter.setMachine(m);
     meter.hide();
+    steelRuler.hide();
+    bench.setSteelRulerState({ visible: false });
+    bench.setGapGaugeVisible(false);
     overlay.hideProbe();
     activeMaintTool = 'force_gauge';
     maintUI.setToolActive('force_gauge');
@@ -564,8 +620,22 @@ export function mountZdj9Trainer(container, options = {}) {
       return;
     }
 
-    // 3) Stroke (Level 0) & Close-fit length (Level 0.5) check
+    // 3) Steel Ruler opening-stroke macro measurement (1st & 2nd traction points)
+    if (pointId === 'STROKE_C_POINT') {
+      openSteelRulerFor('C');
+      return;
+    }
+    if (pointId === 'STROKE_D_POINT') {
+      openSteelRulerFor('D');
+      return;
+    }
+
+    // 3b) Stroke (Level 0) & Close-fit length (Level 0.5) check
     if (pointId === 'RAIL_FIT_CHECK') {
+      if (activeMaintTool === 'ruler') {
+        openSteelRulerFor('C');
+        return;
+      }
       const rf = activeMaintScenario.railFit;
       const fc = activeMaintScenario.frameCheck;
       st.checkedRailFit = true;
@@ -609,6 +679,7 @@ export function mountZdj9Trainer(container, options = {}) {
 
       const gp = activeMaintScenario.gap;
       st.checkedGap = true;
+      bench.setGapGaugeVisible(true, 'C');
       const needsClosure = Boolean(gp.needsAdjust && !st.gapAdjusted);
       maintEngine.record('check_gap', `第4级表示缺口复核 → ${needsClosure ? gp.value : '定位 2.0 mm / 反位 2.0 mm'}`);
       overlay.markChecked(pointId);
@@ -1000,14 +1071,23 @@ export function mountZdj9Trainer(container, options = {}) {
     onSelectTool: (tool) => {
       activeMaintTool = tool;
       overlay.setActiveTool(tool);
+      bench.setGapGaugeVisible(false);
       if (tool === 'meter_287c') {
         forceMeter.hide();
+        steelRuler.hide();
+        bench.setSteelRulerState({ visible: false });
         meter.show();
       } else if (tool === 'force_gauge') {
         openForceMeterFor(activeMaintScenario.requireDMachineForce ? 'D' : forceMeter.getMachine());
+      } else if (tool === 'ruler') {
+        meter.hide();
+        forceMeter.hide();
+        openSteelRulerFor('C');
       } else {
         meter.hide();
         forceMeter.hide();
+        steelRuler.hide();
+        bench.setSteelRulerState({ visible: false });
       }
       maintEngine.record('select_tool', `切换检修工具：${tool}`);
     },
@@ -1032,6 +1112,11 @@ export function mountZdj9Trainer(container, options = {}) {
       const n = !overlay.isShowPartLabels();
       overlay.setShowPartLabels(n);
       maintUI.setLabelsActive(n);
+    },
+    onToggleHintsHidden: () => {
+      hintsHidden = !hintsHidden;
+      overlay.setHotspotLabelsHidden(hintsHidden);
+      maintUI.setHintsHiddenActive(hintsHidden);
     },
     onSetCamera: (k) => flyToPreset(k),
     onSubmit: () => {
@@ -1067,9 +1152,12 @@ export function mountZdj9Trainer(container, options = {}) {
     lastMeterPointId = null;
     gaugeBlockMode = 'none';
     bench.setGaugeBlock('none');
+    bench.setGapGaugeVisible(false);
+    bench.setSteelRulerState({ visible: false });
     bench.setCableBoxOpen(false, 'both');
     bench.setDMachineLidOpen(true);
     bench.setSafetyBeaconActive(false);
+    steelRuler.hide();
     crankInserted = false;
     zdj9.setHandCrankState({ inserted: false, spinAngle: 0 });
 
@@ -1131,9 +1219,12 @@ export function mountZdj9Trainer(container, options = {}) {
     zdj9.setStructuralMode('openLid');
     zdj9.setScenarioKinematics({ mode: 'normal', normalGapMm: activeMaintScenario.gap.normalMm, reverseGapMm: activeMaintScenario.gap.reverseMm, contactsEngaged: true });
     bench.setGaugeBlock('none');
+    bench.setGapGaugeVisible(false);
+    bench.setSteelRulerState({ visible: false });
     bench.setCableBoxOpen(false, 'both');
     bench.setDMachineLidOpen(true);
     bench.setSafetyBeaconActive(false);
+    steelRuler.hide();
     bench.setForceRigState({ inserted: false, targetMachine: 'D', slipping: false });
     forceSlipTimer = 0;
     forceMeasuredFwd = { C: null, D: null };
@@ -1194,6 +1285,13 @@ export function mountZdj9Trainer(container, options = {}) {
   renderer.domElement.addEventListener('pointermove', (e) => {
     getPointerNDC(e);
     raycaster.setFromCamera(pointer, camera);
+    if (appMode === 'maintenance') {
+      const mHits = raycaster.intersectObjects(bench.maintPickMeshes, false);
+      if (mHits.length > 0 && mHits[0].object.userData.maintPointId) {
+        renderer.domElement.style.cursor = 'pointer';
+        return;
+      }
+    }
     const hits = raycaster.intersectObjects(zdj9.partPickMeshes, false);
     if (hits.length > 0 && hits[0].object.userData.zdj9Part) {
       zdj9.hoverPart(hits[0].object.userData.zdj9Part.id);
@@ -1208,6 +1306,13 @@ export function mountZdj9Trainer(container, options = {}) {
     if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 6) return;
     getPointerNDC(e);
     raycaster.setFromCamera(pointer, camera);
+    if (appMode === 'maintenance') {
+      const mHits = raycaster.intersectObjects(bench.maintPickMeshes, false);
+      if (mHits.length > 0 && mHits[0].object.userData.maintPointId) {
+        handleMaintenancePointClick(mHits[0].object.userData.maintPointId);
+        return;
+      }
+    }
     const hits = raycaster.intersectObjects(zdj9.partPickMeshes, false);
     if (hits.length > 0 && hits[0].object.userData.zdj9Part) {
       const part = hits[0].object.userData.zdj9Part;
@@ -1303,6 +1408,7 @@ export function mountZdj9Trainer(container, options = {}) {
     getAppMode: () => appMode,
     loadScenario,
     loadMaintenanceScenario,
+    flyToPreset,
     getActiveScenario: () => activeScenario,
     setCycleRatio: (ratio) => {
       cyclePos = Math.max(0, Math.min(1, ratio));

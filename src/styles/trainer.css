@@ -1069,6 +1069,181 @@ html, body {
 }
 .fm-obs-tag.is-inserted { color: #fb923c; font-weight: 700; }
 
+/* Interactive Macro Steel Ruler Opening-Stroke HUD */
+.trn-steel-ruler {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  width: min(620px, calc(100% - 24px));
+  z-index: 28;
+  pointer-events: auto;
+}
+.trn-steel-ruler[hidden] { display: none !important; }
+.sr-card {
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: rgba(11, 20, 34, 0.94);
+  border: 1.5px solid #94a3b8;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.62);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.sr-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sr-title {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #f1f5f9;
+  margin-right: 8px;
+}
+.sr-std {
+  font-size: 10.5px;
+  font-family: var(--font-mono);
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(72, 216, 255, 0.14);
+  border: 1px solid rgba(72, 216, 255, 0.4);
+  color: #bcefff;
+}
+.sr-stage {
+  position: relative;
+  height: 88px;
+  border-radius: 8px;
+  background: #141b26;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  padding: 24px 18px 20px;
+  overflow: hidden;
+}
+.sr-edge-label {
+  position: absolute;
+  top: 5px;
+  font-size: 9.5px;
+  font-family: var(--font-mono);
+  color: #cbd5e1;
+  white-space: nowrap;
+}
+.sr-edge-left { left: 16px; }
+.sr-edge-right { transform: translateX(-50%); color: #fde68a; }
+.sr-rail-block {
+  position: absolute;
+  left: 0;
+  top: 22px;
+  bottom: 0;
+  width: 18px;
+  background: linear-gradient(90deg, #475569, #94a3b8);
+  border-right: 2px solid #f8fafc;
+}
+.sr-blade-block {
+  position: absolute;
+  top: 22px;
+  bottom: 0;
+  width: 14px;
+  margin-left: 18px;
+  background: linear-gradient(90deg, #f59e0b, #b45309);
+  border-left: 2px solid #fef08a;
+}
+.sr-ruler-strip {
+  position: relative;
+  height: 36px;
+  width: calc(100% - 18px);
+  background: linear-gradient(180deg, #e2e8f0 0%, #f8fafc 45%, #cbd5e1 100%);
+  border-top: 1px solid #475569;
+  border-bottom: 1px solid #475569;
+  border-radius: 2px;
+}
+.sr-ticks { position: relative; width: 100%; height: 100%; }
+.sr-tick {
+  position: absolute;
+  top: 0;
+  width: 1px;
+  height: 9px;
+  background: #1e293b;
+}
+.sr-tick.is-mid { height: 14px; }
+.sr-tick.is-major { width: 1.5px; height: 19px; background: #0f172a; }
+.sr-tick-num {
+  position: absolute;
+  top: 20px;
+  transform: translateX(-50%);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: #0f172a;
+}
+.sr-cursor {
+  position: absolute;
+  top: -8px;
+  bottom: -6px;
+  width: 2px;
+  background: #ef4444;
+  box-shadow: 0 0 6px rgba(239, 68, 68, 0.85);
+  pointer-events: none;
+}
+.sr-cursor-flag {
+  position: absolute;
+  bottom: -15px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #dc2626;
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.sr-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sr-readout-lbl { font-size: 11px; color: var(--text-dim); white-space: nowrap; }
+#sr-slider { flex: 1; accent-color: #ef4444; cursor: pointer; }
+.sr-read-val {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: #fca5a5;
+  min-width: 52px;
+  text-align: right;
+}
+.sr-status {
+  font-size: 11px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: rgba(72, 216, 255, 0.1);
+  border: 1px solid rgba(72, 216, 255, 0.28);
+  color: #ccefff;
+}
+.sr-status.is-ok { background: rgba(100, 240, 168, 0.14); border-color: rgba(100, 240, 168, 0.5); color: var(--green); }
+.sr-status.is-warn { background: rgba(245, 198, 98, 0.14); border-color: rgba(245, 198, 98, 0.52); color: #ffe5a2; }
+.sr-actions {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr 1fr;
+  gap: 6px;
+}
+
+/* Blind-mode hiding of job-card step spoiler text */
+.mnt-jobcard.is-blind-mode .mnt-priority-strip {
+  opacity: 0.18;
+  filter: blur(2.5px);
+  pointer-events: none;
+}
+.mnt-jobcard.is-blind-mode .mnt-step-title {
+  color: transparent;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 4px;
+  user-select: none;
+}
+.mnt-jobcard.is-blind-mode .mnt-care-note {
+  visibility: hidden;
+}
+
 .trn-cockpit[hidden],
 .trn-chart-wrap[hidden],
 .mnt-cockpit[hidden],
