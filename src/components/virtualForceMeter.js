@@ -50,13 +50,13 @@ export function createVirtualForceMeter(container, callbacks = {}) {
           <div><span>正反差 ≤0.6</span><strong id="fm-diff-val">—</strong></div>
           <div><span>首稳差 ≤0.8</span><strong id="fm-first-val">—</strong></div>
         </div>
-        <div class="fm-lcd-hint" id="fm-hint">规程：① 先断开遮断器夹入 15mm 障碍物 → ② 恢复带电正/反向空转测力（折返道岔每季1次，其余每年≥1次）</div>
+        <div class="fm-lcd-hint" id="fm-hint">规程：① 断电夹入 15mm 障碍物 → ② 恢复带电后可用下方按钮或底部【⚡ 扳动试验】台正/反空转测力</div>
       </div>
 
       <div class="fm-actions">
         <button type="button" class="fm-btn" id="fm-btn-insert">① 断电夹入 15mm 障碍物</button>
-        <button type="button" class="fm-btn" id="fm-btn-fwd">② 正向空转测力 (D→F)</button>
-        <button type="button" class="fm-btn" id="fm-btn-rev">③ 反向空转测力 (F→D)</button>
+        <button type="button" class="fm-btn" id="fm-btn-fwd">② 扳动正向测力 (D→F)</button>
+        <button type="button" class="fm-btn" id="fm-btn-rev">③ 扳动反向测力 (F→D)</button>
         <button type="button" class="fm-btn" id="fm-btn-clear">④ 撤除障碍物复位</button>
       </div>
 
@@ -110,7 +110,7 @@ export function createVirtualForceMeter(container, callbacks = {}) {
     diffEl.textContent = '—';
     firstEl.textContent = '—';
     btnCal.hidden = true;
-    hintEl.textContent = '规程：① 先断开遮断器夹入 15mm 障碍物 → ② 恢复带电正/反向空转测力（转换阻力 ≤4.0 kN）';
+    hintEl.textContent = '规程：① 先断开遮断器夹入 15mm 障碍物 → ② 恢复带电后点【②/③ 扳动测力】或底部【电动扳动台】触发空转测力（阻力 ≤4.0 kN）';
   };
 
   wrap.querySelectorAll('.fm-tab').forEach((tab) => {

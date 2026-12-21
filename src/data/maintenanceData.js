@@ -34,10 +34,10 @@ export const ADJUSTMENT_PRIORITY_LADDER = [
   {
     level: 'L1',
     badge: '1级',
-    label: '2/4mm 安全试验',
-    standard: 'C机 2mm锁闭/4mm不锁闭 · D机 6mm不锁闭',
+    label: '2/4/6mm 扳动试验',
+    standard: '一牵(C机) 2mm锁闭/4mm不锁闭 · 二牵(D机) 6mm不锁闭',
     negotiable: '不可妥协',
-    consequence: '行车安全红线；2mm 启动片须落下，4mm 须不锁闭且动接点停在1/4排。'
+    consequence: '行车安全红线；须先夹入垫块再电动扳动：一牵 2mm 启动片须落下，4mm 与二牵 6mm 须不锁闭且断开表示。'
   },
   {
     level: 'L1.5',
@@ -83,7 +83,7 @@ export const MAINTENANCE_STEPS = [
   { key: 'cable_box', label: '开盖与表示电核查（机内/盒）', points: 15 },
   { key: 'bolts', label: '工电结合部与螺栓敲检', points: 10 },
   { key: 'stroke_fit', label: '第0/0.5级 开程与密贴长度', points: 10 },
-  { key: 'gauge_24', label: '第1级 2/4/6mm 安全试验', points: 15 },
+  { key: 'gauge_24', label: '第1级 一牵2/4mm与二牵6mm', points: 15 },
   { key: 'force_test', label: '第1.5级 摩擦转换力拉力测试', points: 10 },
   { key: 'crank_gap', label: '第2级手摇反弹与第4级缺口', points: 15 },
   { key: 'lube_clean', label: '注油养护与工完场清（加锁销点）', points: 15 }
@@ -94,7 +94,7 @@ export const MAINTENANCE_RED_LINES = [
   { code: 'CRANK_WITHOUT_CUTOFF', penalty: 20, message: '未断开安全开关遮断器即强行插入手摇把（严重违章！）' },
   { code: 'WRONG_METER_RANGE', penalty: 15, message: '带电状态下将 287C 万用表置于电阻/通断/二极管档测量' },
   { code: 'WRONG_TOOL_SAFETY', penalty: 15, message: '严禁使用金属塞尺或小手锤触碰电缆盒带电端子' },
-  { code: 'PRIORITY_OUT_OF_ORDER', penalty: 10, message: '违反道岔调整优先级铁律：未完成第0级开程、第0.5级密贴长度及第1级 2/4mm 安全试验前，严禁提前核查或调整第4级表示缺口！' },
+  { code: 'PRIORITY_OUT_OF_ORDER', penalty: 10, message: '违反道岔调整优先级铁律：未完成第0级开程、第0.5级密贴长度及第1级一牵 2/4mm 与二牵 6mm 扳动试验前，严禁提前核查或调整第4级表示缺口！' },
   { code: 'FORCE_TEST_WITHOUT_CUTOFF', penalty: 15, message: '未断开安全开关遮断器即向尖轨间夹入 15mm 障碍物或安装拉力测试仪传感器！' },
   { code: 'OIL_ON_INSULATION', penalty: 15, message: '严禁对绝缘件、自动开闭器接点与干摩擦腔注油（防碳化短路及摩擦力失稳！）' }
 ];
@@ -105,7 +105,7 @@ export const MAINTENANCE_SCENARIOS = [
     title: '标准双周检日常演练（P60-9 内锁闭 · 状态良好）',
     difficulty: 'L1',
     requireDMachineForce: false,
-    description: '模拟双周检六步标准流程：联控设红闪灯 → HZ-12 电缆盒核查 → 工电结合部与螺栓敲检 → 第0/0.5级开程密贴 → 第1级 2/4mm 试验 → 第2级手摇反弹与第4级表示缺口复核。',
+    description: '模拟双周检标准流程：联控设红闪灯 → HZ-12 电缆盒/机内表示电核查 → 工电结合部与螺栓敲检 → 第0/0.5级开程密贴 → 第1级一牵 2/4mm 与二牵 6mm 电动扳动试验 → 第1.5级拉力测力 → 第2级手摇反弹与第4级表示缺口复核。',
     dMachine: {
       label: 'D 机（第二牵引点）',
       strokeMm: 70,

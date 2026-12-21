@@ -307,8 +307,9 @@ const curveHidden = !(await page.isVisible('#trn-curve-slot'));
 const vpBox = await page.locator('#trn-viewport').boundingBox();
 const jobBox = await page.locator('.mnt-jobcard').boundingBox();
 const tutorBox = await page.locator('.trn-tutor-panel').boundingBox();
-if (!curveHidden || !vpBox || vpBox.height < 780 || !jobBox || !tutorBox || (jobBox.x + jobBox.width) > (tutorBox.x + 2)) {
-  throw new Error(`Right-dock layout check failed: curveHidden=${curveHidden}, vpH=${vpBox?.height}, job=${JSON.stringify(jobBox)}, tutor=${JSON.stringify(tutorBox)}`);
+const throwBarVisible = await page.isVisible('#trn-throw-bar');
+if (!curveHidden || !throwBarVisible || !vpBox || vpBox.height < 780 || !jobBox || !tutorBox || (jobBox.x + jobBox.width) > (tutorBox.x + 2)) {
+  throw new Error(`Right-dock/throw-bar check failed: curveHidden=${curveHidden}, throwBar=${throwBarVisible}, vpH=${vpBox?.height}, job=${JSON.stringify(jobBox)}, tutor=${JSON.stringify(tutorBox)}`);
 }
 await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_v8_right_dock_layout.png') });
 // Re-enable pins for sequential scripted workflow checks
@@ -319,6 +320,19 @@ await page.waitForTimeout(600);
 
 // V7 Check 2: Strict tool & closed-lid gating in Maintenance Mode
 await page.click('#mnt-btn-safety');
+// V9 Check 1: Free electric switch throw via floating bottom console (D -> F -> D)
+await page.click('#vp-btn-throw-reverse');
+await page.waitForTimeout(1150);
+const throwRevPill = await page.textContent('#trn-pos-pill');
+if (!throwRevPill.includes('反位(F)')) {
+  throw new Error(`Expected free electric throw to 反位(F), got: ${throwRevPill}`);
+}
+await page.click('#vp-btn-throw-normal');
+await page.waitForTimeout(1150);
+const throwNormPill = await page.textContent('#trn-pos-pill');
+if (!throwNormPill.includes('定位(D)')) {
+  throw new Error(`Expected free electric throw back to 定位(D), got: ${throwNormPill}`);
+}
 // 2a) Active tool is 'key' -> clicking BOLT_MOUNT_FOOT MUST be blocked!
 await page.click('.trn-tp-pin[data-point-id="BOLT_MOUNT_FOOT"]');
 await page.waitForTimeout(150);
@@ -431,20 +445,29 @@ if (!fitTxt.includes('161') || !fitTxt.includes('0.12')) {
   throw new Error(`Expected Level 0/0.5 stroke & fit reading (161/0.12), got: ${fitTxt}`);
 }
 
-// Step 5: Level 1 2mm lock test & 4mm non-lock test (verifies 启动片 & 未锁闭)
+// Step 5: Level 1 TWO-STEP Electric Throw Safety Tests (1st traction C: 2mm lock / 4mm non-lock; 2nd traction D: 6mm non-lock)
 await page.click('[data-mnt-tool="gauge_24"]');
 await page.click('#mnt-btn-test-2mm');
 await page.waitForTimeout(200);
+const attn2 = await page.locator('#vp-btn-throw-test.is-attention').count();
+if (attn2 !== 1) {
+  throw new Error(`Expected #vp-btn-throw-test.is-attention after inserting 2mm hammer, got ${attn2}`);
+}
+await page.click('#vp-btn-throw-test');
+await page.waitForTimeout(1150);
 const gauge2Txt = await page.textContent('#mnt-gauge-status');
 if (!gauge2Txt.includes('启动片落下')) {
   throw new Error(`Expected 2mm lock test to mention 启动片落下, got: ${gauge2Txt}`);
 }
 await page.click('#mnt-btn-test-4mm');
-await page.waitForTimeout(250);
+await page.waitForTimeout(200);
+await page.click('#vp-btn-throw-test');
+await page.waitForTimeout(1200);
 const gauge4Txt = await page.textContent('#mnt-gauge-status');
 if (!gauge4Txt.includes('4 mm') || !gauge4Txt.includes('未锁闭') || !gauge4Txt.includes('启动片仍在动作板上')) {
   throw new Error(`Expected 4mm non-lock result with 启动片仍在动作板上, got: ${gauge4Txt}`);
 }
+await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_v9_throw_console_4mm.png') });
 // V8 Check 3a: Right-click 3D 4mm hammer to remove it via context menu!
 await page.evaluate(() => window.__OPEN_ZDJ9_TRAINER__.flyToPreset('hammer_closeup'));
 await page.waitForTimeout(800);
@@ -461,15 +484,32 @@ if (!ctxHammerText.includes('取出 4mm 试验锤')) {
 await page.click('#trn-ctx-menu .trn-ctx-item.is-danger');
 await page.waitForTimeout(200);
 
-// Step 5b: Level 1.5 FY-15K Force Test (mandatory in all 8-step scenarios!)
+// V9 Check 2: 2nd traction point (D machine) 6mm non-lock test via GAUGE_6_POINT + electric throw!
+await page.click('[data-mnt-cam="overview"]');
+await page.waitForTimeout(650);
+await page.click('.trn-tp-pin[data-point-id="GAUGE_6_POINT"]');
+await page.waitForTimeout(250);
+await page.click('#vp-btn-throw-test');
+await page.waitForTimeout(1200);
+const haz6Txt = await page.textContent('#mnt-gauge-status');
+if (!haz6Txt.includes('6 mm') || !haz6Txt.includes('未锁闭')) {
+  throw new Error(`Expected D-machine 6mm non-lock test result via GAUGE_6_POINT, got: ${haz6Txt}`);
+}
+await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_v9_d_6mm_throw.png') });
+await page.click('#mnt-btn-test-clear');
+await page.waitForTimeout(150);
+
+// Step 5b: Level 1.5 FY-15K Force Test via electric throw console (mandatory in all 8-step scenarios!)
 await page.click('[data-mnt-tool="force_gauge"]');
 await page.waitForTimeout(400);
 await page.click('[data-fm-machine="C"]');
 await page.click('#mnt-btn-power');
 await page.click('#fm-btn-insert');
 await page.click('#mnt-btn-power');
-await page.click('#fm-btn-fwd');
-await page.click('#fm-btn-rev');
+await page.click('#vp-btn-throw-reverse'); // forward slip test (D->F)
+await page.waitForTimeout(1100);
+await page.click('#vp-btn-throw-normal');  // reverse slip test (F->D)
+await page.waitForTimeout(1100);
 await page.click('#fm-btn-clear');
 
 // Step 6a: Cut off power -> insert hand crank -> bidirectional drive (D->F) -> check rebound (48°) -> RIGHT-CLICK remove!
@@ -553,7 +593,14 @@ await page.click('[data-mnt-tool="feeler"]');
 await page.click('.trn-tp-pin[data-point-id="RAIL_FIT_CHECK"]');
 await page.click('[data-mnt-tool="gauge_24"]');
 await page.click('#mnt-btn-test-2mm');
+await page.click('#vp-btn-throw-test');
+await page.waitForTimeout(1150);
 await page.click('#mnt-btn-test-4mm');
+await page.click('#vp-btn-throw-test');
+await page.waitForTimeout(1200);
+await page.click('#mnt-btn-test-6mm');
+await page.click('#vp-btn-throw-test');
+await page.waitForTimeout(1200);
 await page.click('#mnt-btn-test-clear');
 // Step 5b: Level 1.5 FY-15K Force Test
 await page.click('[data-mnt-tool="force_gauge"]');
@@ -563,7 +610,9 @@ await page.click('#mnt-btn-power');
 await page.click('#fm-btn-insert');
 await page.click('#mnt-btn-power');
 await page.click('#fm-btn-fwd');
+await page.waitForTimeout(1100);
 await page.click('#fm-btn-rev');
+await page.waitForTimeout(1100);
 await page.click('#fm-btn-clear');
 await page.click('#mnt-btn-power');
 await page.click('[data-mnt-tool="crank"]');
@@ -732,19 +781,24 @@ if (!dmCardTxt.includes('70 mm') || !dmCardTxt.includes('4.0')) {
   throw new Error(`Expected D-machine 70mm / 4.0mm readout, got: ${dmCardTxt}`);
 }
 
-// Step 5a: Level 1 2mm, 4mm (C) & 6mm (D)
+// Step 5a: Level 1 2mm, 4mm (C 1st traction) & 6mm (D 2nd traction) via electric throw
 await page.click('[data-mnt-tool="gauge_24"]');
 await page.click('#mnt-btn-test-2mm');
+await page.click('#vp-btn-throw-test');
+await page.waitForTimeout(1150);
 await page.click('#mnt-btn-test-4mm');
+await page.click('#vp-btn-throw-test');
+await page.waitForTimeout(1200);
 await page.click('#mnt-btn-test-6mm');
-await page.waitForTimeout(250);
+await page.click('#vp-btn-throw-test');
+await page.waitForTimeout(1200);
 const gauge6Txt = await page.textContent('#mnt-gauge-status');
 if (!gauge6Txt.includes('6 mm')) {
   throw new Error(`Expected D-machine 6mm non-lock test result, got: ${gauge6Txt}`);
 }
 await page.click('#mnt-btn-test-clear');
 
-// Step 5b: Level 1.5 Standalone FY-15K Force Meter on D-machine
+// Step 5b: Level 1.5 Standalone FY-15K Force Meter on D-machine via electric throw console!
 await page.click('[data-mnt-tool="force_gauge"]');
 await page.waitForTimeout(550);
 await page.click('[data-fm-machine="D"]');
@@ -752,16 +806,17 @@ await page.click('#mnt-btn-power'); // Cut OFF power first!
 await page.click('#fm-btn-insert'); // Insert 15mm obstacle + load cell
 await page.waitForTimeout(250);
 await page.click('#mnt-btn-power'); // Restore power for slip test
-await page.click('#fm-btn-fwd');
-await page.waitForTimeout(250);
-await page.click('#fm-btn-rev');
-await page.waitForTimeout(450);
+await page.click('#vp-btn-throw-reverse'); // forward slip test (D->F)
+await page.waitForTimeout(1100);
+await page.click('#vp-btn-throw-normal');  // reverse slip test (F->D)
+await page.waitForTimeout(1100);
 const forceOverVal = await page.textContent('#fm-val');
 const calVisible = await page.isVisible('#fm-btn-calibrate');
 if (!forceOverVal.includes('8.62') || !calVisible) {
   throw new Error(`Expected D-machine over-limit 8.62 kN & calibrate button visible, got val=${forceOverVal}, cal=${calVisible}`);
 }
 await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_d_machine_force.png') });
+await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_v9_force_throw.png') });
 
 // Calibrate D-machine friction nut -> 7.92 kN passing & clear 15mm obstacle
 await page.click('#fm-btn-calibrate');
@@ -961,6 +1016,9 @@ console.log(JSON.stringify({
   rightClickRemoveVerified: true,
   rightDockLayoutVerified: true,
   lubeAndCleanupVerified: true,
+  electricThrowControlVerified: true,
+  tractionPoint246Verified: true,
+  forceThrowSyncVerified: true,
   gapGaugeCDVerified: true,
   steelRulerVerified: true,
   backMode

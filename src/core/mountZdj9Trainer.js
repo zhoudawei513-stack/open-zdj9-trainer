@@ -17,7 +17,7 @@ import { createVirtualHandCrank } from '../components/virtualHandCrank.js';
 import { createAssessmentEngine } from '../services/assessmentEngine.js';
 import { createMaintenanceEngine } from '../services/maintenanceEngine.js';
 import { createTutorAdapter } from '../services/tutorAdapter.js';
-import { playBoltTapSound, playMeterBeep, playKeyUnlockSound } from '../services/soundEffects.js';
+import { playBoltTapSound, playMeterBeep, playKeyUnlockSound, playThrowSound } from '../services/soundEffects.js';
 
 /**
  * Dual-mode embeddable entry point for Open ZDJ9 3D Trainer:
@@ -63,6 +63,12 @@ export function mountZdj9Trainer(container, options = {}) {
             </div>
             <div class="trn-live-feedback" id="trn-live-feedback" hidden></div>
             <div class="trn-ctx-menu" id="trn-ctx-menu" hidden role="menu"></div>
+            <div class="trn-throw-bar" id="trn-throw-bar" hidden role="toolbar" aria-label="室内联控电动扳动台">
+              <span class="tb-status" id="vp-throw-status">⚡ 室内联控：定位(D)</span>
+              <button type="button" class="tb-btn" id="vp-btn-throw-normal">⬅ 扳至定位(D)</button>
+              <button type="button" class="tb-btn is-primary" id="vp-btn-throw-test">⚡ 扳动试验</button>
+              <button type="button" class="tb-btn" id="vp-btn-throw-reverse">扳至反位(F) ➡</button>
+            </div>
             <div class="trn-overlay" id="trn-overlay"></div>
           </div>
           <div class="trn-curve-dock" id="trn-curve-slot"></div>
@@ -92,6 +98,11 @@ export function mountZdj9Trainer(container, options = {}) {
   const hoverBadgeEl = container.querySelector('#trn-hover-badge');
   const liveFeedbackEl = container.querySelector('#trn-live-feedback');
   const ctxMenuEl = container.querySelector('#trn-ctx-menu');
+  const throwBarEl = container.querySelector('#trn-throw-bar');
+  const vpThrowStatusEl = container.querySelector('#vp-throw-status');
+  const vpBtnThrowNormal = container.querySelector('#vp-btn-throw-normal');
+  const vpBtnThrowTest = container.querySelector('#vp-btn-throw-test');
+  const vpBtnThrowReverse = container.querySelector('#vp-btn-throw-reverse');
 
   // Three.js setup
   const scene = new THREE.Scene();
@@ -150,6 +161,20 @@ export function mountZdj9Trainer(container, options = {}) {
   let lastCrankAngle = 0.0;
   let crankSpinAnim = { active: false, phase: 0, fromPos: 0, toPos: 1, targetReboundDeg: 14, startAngle: 0 };
   let gaugeBlockMode = 'none'; // 'none' | '2mm' | '4mm' | '6mm'
+  let gaugeTestExecuted = false;
+  let maintThrowAnim = {
+    active: false,
+    kind: 'free', // 'free' | 'gauge_2mm' | 'gauge_4mm' | 'gauge_6mm' | 'force'
+    phase: 0,
+    duration: 0.95,
+    fromPos: 0,
+    toPos: 1,
+    dirSign: 1,
+    gaugeMode: 'none',
+    forceMachine: 'D',
+    forceDir: 'fwd',
+    targetForceKn: 0
+  };
   let forceSlipTimer = 0.0;
   let forceMeasuredFwd = { C: null, D: null };
   let forceMeasuredRev = { C: null, D: null };
@@ -174,7 +199,7 @@ export function mountZdj9Trainer(container, options = {}) {
     ruler: ['STROKE_C_POINT', 'STROKE_D_POINT', 'RAIL_FIT_CHECK'],
     feeler: ['BP_GAP_CHECK', 'GAP_D_CHECK', 'RAIL_FIT_CHECK', 'D_MACHINE_CHECK'],
     hammer: ['BOLT_MOUNT_FOOT', 'BOLT_HANGING_IRON'],
-    gauge_24: ['GAUGE_24_POINT'],
+    gauge_24: ['GAUGE_24_POINT', 'GAUGE_6_POINT'],
     crank: ['HAND_CRANK_PORT'],
     meter_287c: ['CABLE_BOX_XB', 'D_CABLE_BOX_XB', 'C_INTERNAL_IND', 'D_INTERNAL_IND'],
     force_gauge: ['FORCE_TEST_POINT'],
@@ -250,6 +275,7 @@ export function mountZdj9Trainer(container, options = {}) {
   };
 
   const refreshToolHighlights = () => {
+    syncThrowBarUI();
     if (appMode === 'maintenance') {
       if (blindCardMode || gapGauge.isVisible() || steelRuler.isVisible() || handCrank.isVisible()) {
         bench.setActiveToolTargets([]);
@@ -688,37 +714,23 @@ export function mountZdj9Trainer(container, options = {}) {
         value: '0.00 kN',
         ratioPct: 0,
         status: 'warn',
-        hint: '下一步：请点击左侧【🔒 遮断断电】恢复【⚡ 带电运行】，然后点击 ②正向/③反向空转测力！'
+        hint: '下一步：恢复【⚡ 启动电接通】后，点击【②/③ 扳动测力】或底部【⚡ 扳动试验】台驱动空转测力！'
       });
       overlay.markChecked('FORCE_TEST_POINT');
+      syncThrowBarUI();
       syncMaintSteps();
     },
     onRunSlipTest: (dir) => {
       const st = maintEngine.getState();
-      const m = forceMeter.getMachine();
       if (!st.forceObstacleInserted) {
         forceMeter.setReading({ stageTag: '未安装障碍物', value: '0.00 kN', ratioPct: 0, status: 'warn', hint: '请先执行 ① 断电夹入 15mm 障碍物与传感器！' });
         return;
       }
       if (powerState !== 'live') {
-        forceMeter.setReading({ stageTag: '遮断器断开', value: '0.00 kN', ratioPct: 0, status: 'warn', hint: '请先切换回【⚡ 带电运行】后再进行正/反向空转打滑测力！' });
+        forceMeter.setReading({ stageTag: '遮断器断开', value: '0.00 kN', ratioPct: 0, status: 'warn', hint: '请先切换回【⚡ 启动电接通】后再进行正/反向扳动空转测力！' });
         return;
       }
-      const ft = activeMaintScenario.forceTest?.[m];
-      const isCalibrated = m === 'D' ? st.forceCalibratedD : false;
-      const val = dir === 'rev'
-        ? (isCalibrated ? Number((ft.nominalKn - 0.10).toFixed(2)) : ft.revKn)
-        : (isCalibrated ? ft.nominalKn : ft.fwdKn);
-      if (dir === 'rev') forceMeasuredRev[m] = val;
-      else forceMeasuredFwd[m] = val;
-      if (m === 'D') st.forceTestedD = true;
-      else st.forceTestedC = true;
-      forceSlipTimer = 0.9;
-      bench.setForceRigState({ inserted: true, targetMachine: m, slipping: true });
-      playMeterBeep();
-      maintEngine.record('force_slip_test', `FY-15K 测 ${m}机${dir === 'rev' ? '反向' : '正向'}摩擦转换力 → ${val.toFixed(2)} kN`);
-      renderForceResult(m, dir, val);
-      syncMaintSteps();
+      triggerElectricThrow(dir === 'rev' ? 'normal' : 'reverse');
     },
     onCalibrateFriction: () => {
       const st = maintEngine.getState();
@@ -750,6 +762,7 @@ export function mountZdj9Trainer(container, options = {}) {
         status: 'normal',
         hint: '已安全撤除 15mm 障碍物并恢复正常，请继续完成第2级手摇把反弹或收尾确认。'
       });
+      syncThrowBarUI();
       syncMaintSteps();
     }
   });
@@ -1077,12 +1090,20 @@ export function mountZdj9Trainer(container, options = {}) {
       return;
     }
 
-    // 5) 2mm/4mm test point
+    // 5a) 1st traction point (C machine): strictly 2mm lock / 4mm non-lock
     if (pointId === 'GAUGE_24_POINT') {
       meter.hide();
       forceMeter.hide();
-      const nextMode = !st.tested2mm ? '2mm' : (!st.tested4mm ? '4mm' : '6mm');
-      runGaugeTest(nextMode);
+      const nextMode = !st.tested2mm ? '2mm' : '4mm';
+      placeGaugeHammer(nextMode);
+      return;
+    }
+
+    // 5b) 2nd traction point (D machine): strictly 6mm non-lock
+    if (pointId === 'GAUGE_6_POINT') {
+      meter.hide();
+      forceMeter.hide();
+      placeGaugeHammer('6mm');
       return;
     }
 
@@ -1120,29 +1141,94 @@ export function mountZdj9Trainer(container, options = {}) {
     }
   };
 
-  const runGaugeTest = (mode) => {
+  function syncThrowBarUI() {
+    if (!throwBarEl) return;
+    const modalBlocking = handCrank.isVisible() || gapGauge.isVisible() || steelRuler.isVisible();
+    const shouldShow = appMode === 'maintenance' && !modalBlocking;
+    throwBarEl.hidden = !shouldShow;
+    const st = maintEngine.getState();
+    const posLabel = cyclePos < 0.06 ? '定位(D)' : (cyclePos > 0.94 ? '反位(F)' : '中间位');
+    let statusTxt = `⚡ 室内联控：${posLabel}`;
+    let mntTxt = `室内联控电动扳动：当前${posLabel}（可随时扳动或配合 2/4/6mm、拉力测力）`;
+    let attention = false;
+    if (maintThrowAnim.active) {
+      statusTxt = maintThrowAnim.kind === 'force'
+        ? `⚡ 测力扳动中 (${maintThrowAnim.forceMachine}机·${maintThrowAnim.forceDir === 'rev' ? 'F→D' : 'D→F'})…`
+        : maintThrowAnim.kind.startsWith('gauge_')
+          ? `⚡ 电动扳动试验 (${maintThrowAnim.gaugeMode})…`
+          : '⚡ 电动转换中…';
+      mntTxt = statusTxt;
+    } else if (gaugeBlockMode !== 'none' && !gaugeTestExecuted) {
+      const pt = gaugeBlockMode === '6mm' ? '二牵D机' : '一牵C机';
+      statusTxt = `⚖️ 已夹入 ${gaugeBlockMode}(${pt}) → 请点【⚡ 扳动试验】`;
+      mntTxt = `待扳动：${pt}已夹入 ${gaugeBlockMode}，请点【⚡ 联控扳动】或底部【⚡ 扳动试验】`;
+      attention = true;
+    } else if (st?.forceObstacleInserted) {
+      const fm = forceMeter.getMachine();
+      statusTxt = `🏋️ 已夹入15mm(${fm}机) → 可扳至反位/定位测力`;
+      mntTxt = `待测力扳动：${fm}机已夹入15mm障碍物，恢复带电后点正/反向扳动即可空转测力`;
+      attention = powerState === 'live';
+    } else if (powerState !== 'live') {
+      statusTxt = '🔒 启动电已遮断（无法电动扳动）';
+      mntTxt = '遮断器断开启动电，电动扳动已锁定；恢复后可扳动试验';
+    } else if (crankInserted) {
+      statusTxt = '🔄 手摇把已插入（禁止电动扳动）';
+      mntTxt = '手摇把在机内，须先拔出手摇把后方可电动扳动';
+    }
+    if (vpThrowStatusEl) vpThrowStatusEl.textContent = statusTxt;
+    if (vpBtnThrowTest) vpBtnThrowTest.classList.toggle('is-attention', attention);
+    if (typeof maintUI !== 'undefined' && maintUI?.setThrowStatus) maintUI.setThrowStatus(mntTxt, attention);
+  }
+
+  const placeGaugeHammer = (mode) => {
     const st = maintEngine.getState();
     if (!st.safetyConfirmed) {
-      const rl = maintEngine.triggerRedLine('NO_SAFETY_CONFIRM', '未执行安全确认即进行 2/4/6mm 扳动试验');
+      const rl = maintEngine.triggerRedLine('NO_SAFETY_CONFIRM', '未执行安全确认即插入 2/4/6mm 试验锤');
       maintUI.showRedLine(`${rl.message}${rl.penalty > 0 ? `（扣 ${rl.penalty} 分）` : ''}`);
       syncMaintSteps();
       return;
     }
+    maintThrowAnim.active = false;
+    bench.setGaugeSlipMachine(null);
     gaugeBlockMode = mode;
+    gaugeTestExecuted = false;
     bench.setGaugeBlock(mode);
     if (mode === 'none') {
       st.gaugeCleared = true;
       maintUI.setGaugeStatus('已取出试验垫块，恢复正常工作状态');
       showLiveFeedback('⚖️ 已取出试验锤，恢复正常锁闭监测', 'ok');
       applySignalForCycle(cyclePos, false);
+      syncThrowBarUI();
       syncMaintSteps();
       return;
     }
-    if (powerState !== 'live') {
-      maintUI.showRedLine('遮断器已断开启动电，无法电动扳动试验！请先恢复【⚡ 启动电接通】。');
-      return;
-    }
     st.gaugeCleared = false;
+    cyclePos = 0.22;
+    bench.setCycleState(0.22, false, 1);
+    updatePosPill(0.22, false);
+    bench.setSignalAspect('moving_yellow');
+    updateSignalPill('moving_yellow');
+    if (mode === '6mm') {
+      bench.setDMachineLidOpen(true);
+      bench.pulseOperatedPoint('GAUGE_6_POINT');
+      flyToPreset('hammer_d_closeup');
+    } else {
+      bench.pulseOperatedPoint('GAUGE_24_POINT');
+      flyToPreset('hammer_closeup');
+    }
+    const ptName = mode === '6mm' ? '第二牵引点(D机)' : '第一牵引点(C机)';
+    const expectTxt = mode === '2mm' ? '预期锁闭有表示' : '预期可靠不锁闭·断表示';
+    maintUI.setGaugeStatus(`已夹入 ${ptName} ${mode} 试验锤（${expectTxt}）→ 请点【⚡ 联控扳动】或底部【⚡ 扳动试验】！`);
+    showLiveFeedback(`⚖️ 已夹入 ${ptName} ${mode} 锤 · 请点【⚡ 扳动试验】触发电动扳动`, 'warn');
+    syncThrowBarUI();
+    syncMaintSteps();
+  };
+
+  const runGaugeTest = (mode) => placeGaugeHammer(mode);
+
+  const finalizeGaugeThrowOutcome = (mode) => {
+    const st = maintEngine.getState();
+    gaugeTestExecuted = true;
     const spec = mode === '2mm'
       ? activeMaintScenario.gauge24.mm2
       : mode === '6mm'
@@ -1151,40 +1237,154 @@ export function mountZdj9Trainer(container, options = {}) {
     if (mode === '2mm') {
       st.tested2mm = true;
       cyclePos = 1.0;
+      bench.setGaugeSlipMachine(null);
       bench.setCycleState(1.0, false, 1);
       bench.setSignalAspect('green');
       updateSignalPill('green');
     } else if (mode === '6mm') {
       st.tested6mmD = true;
       cyclePos = 0.80;
+      bench.setGaugeSlipMachine('D');
       bench.setCycleState(0.80, false, 1);
       bench.setSignalAspect('alarm_flash');
       updateSignalPill('alarm_flash');
-      bench.setDMachineLidOpen(true);
-      flyToPreset('d_machine');
+      overlay.markChecked('GAUGE_6_POINT');
+      overlay.markChecked('D_MACHINE_CHECK');
     } else {
       st.tested4mm = true;
       cyclePos = 0.78;
+      bench.setGaugeSlipMachine('C');
       bench.setCycleState(0.78, false, 1);
       bench.setSignalAspect('alarm_flash');
       updateSignalPill('alarm_flash');
     }
     updatePosPill(cyclePos, false);
-    maintEngine.record('gauge_24_test', `${mode} 扳动试验：${spec.value}`);
+    maintEngine.record('gauge_24_test', `${mode} 电动扳动试验：${spec.value}`);
     maintUI.setGaugeStatus(spec.value);
-    bench.pulseOperatedPoint('GAUGE_24_POINT');
-    showLiveFeedback(`⚖️ [${mode}试验] ${spec.locks ? '锁闭有表示' : '可靠不锁闭·黄灯频闪'}`, spec.status === 'abnormal' ? 'warn' : 'ok');
-    overlay.markChecked('GAUGE_24_POINT');
-    if (mode === '6mm') overlay.markChecked('D_MACHINE_CHECK');
+    showLiveFeedback(`⚖️ [${mode}扳动试验] ${spec.locks ? '锁闭有表示（绿灯）' : '可靠不锁闭·黄灯频闪'}`, spec.status === 'abnormal' ? 'warn' : 'ok');
+    overlay.markChecked(mode === '6mm' ? 'GAUGE_6_POINT' : 'GAUGE_24_POINT');
     overlay.showActionCard({
-      kicker: mode === '6mm' ? 'D机刨切点 · 6mm 不锁闭试验' : `2/4mm 锤 · ${mode} 试验`,
-      title: mode === '6mm' ? '第二牵引点刨切处安全试验' : '尖轨密贴扳动试验',
+      kicker: mode === '6mm' ? '第二牵引点(D机) · 6mm 不锁闭试验' : `第一牵引点(C机) · ${mode} ${mode === '2mm' ? '锁闭' : '不锁闭'}试验`,
+      title: mode === '6mm' ? '第二牵引点刨切处安全扳动试验' : '第一牵引点尖轨密贴扳动试验',
       status: spec.status,
       value: spec.value,
       hint: spec.hint
     });
+    syncThrowBarUI();
     syncMaintSteps();
   };
+
+  function triggerElectricThrow(dir = 'toggle') {
+    const st = maintEngine.getState();
+    if (!st.safetyConfirmed) {
+      const rl = maintEngine.triggerRedLine('NO_SAFETY_CONFIRM', '未执行联控与安全确认即电动扳动道岔');
+      maintUI.showRedLine(`${rl.message}${rl.penalty > 0 ? `（扣 ${rl.penalty} 分）` : ''}`);
+      showLiveFeedback('⚠ 请先执行【联控与安全确认】后再扳动道岔！', 'warn', true);
+      syncMaintSteps();
+      return;
+    }
+    if (powerState !== 'live') {
+      maintUI.showRedLine('遮断器已断开启动电，无法电动扳动！请先恢复【⚡ 启动电接通】。');
+      showLiveFeedback('🔒 启动电遮断器已断开，无法电动扳动！', 'warn', true);
+      syncThrowBarUI();
+      return;
+    }
+    if (crankInserted) {
+      maintUI.showRedLine('手摇把仍在机内，严禁电动扳动！请先拔出手摇把。');
+      showLiveFeedback('⚠ 手摇把未拔出，严禁电动扳动！', 'warn', true);
+      syncThrowBarUI();
+      return;
+    }
+
+    // 1) Active 2/4/6mm hammer safety throw test
+    if (gaugeBlockMode !== 'none') {
+      const mode = gaugeBlockMode;
+      const isLock = mode === '2mm';
+      bench.setGaugeSlipMachine(null);
+      maintThrowAnim = {
+        active: true,
+        kind: isLock ? 'gauge_2mm' : (mode === '6mm' ? 'gauge_6mm' : 'gauge_4mm'),
+        phase: 0,
+        duration: isLock ? 0.90 : 0.95,
+        fromPos: 0.22,
+        toPos: isLock ? 1.0 : (mode === '6mm' ? 0.80 : 0.78),
+        dirSign: 1,
+        gaugeMode: mode,
+        forceMachine: mode === '6mm' ? 'D' : 'C',
+        forceDir: 'fwd',
+        targetForceKn: 0
+      };
+      playThrowSound(isLock ? 'lock' : 'slip');
+      showLiveFeedback(`⚡ 电动扳动试验中（${mode === '6mm' ? '二牵D机 6mm' : `一牵C机 ${mode}`}）…`, 'info');
+      syncThrowBarUI();
+      return;
+    }
+
+    // 2) Active 15mm FY-15K pull/friction force slip test
+    if (st.forceObstacleInserted) {
+      const m = forceMeter.getMachine();
+      if (!forceMeter.isVisible()) forceMeter.show();
+      const forceDir = dir === 'reverse'
+        ? 'fwd'
+        : dir === 'normal'
+          ? 'rev'
+          : (forceMeasuredFwd[m] == null ? 'fwd' : 'rev');
+      const ft = activeMaintScenario.forceTest?.[m];
+      const isCalibrated = m === 'D' ? st.forceCalibratedD : false;
+      const val = forceDir === 'rev'
+        ? (isCalibrated ? Number((ft.nominalKn - 0.10).toFixed(2)) : ft.revKn)
+        : (isCalibrated ? ft.nominalKn : ft.fwdKn);
+      bench.setForceRigState({ inserted: true, targetMachine: m, slipping: true });
+      maintThrowAnim = {
+        active: true,
+        kind: 'force',
+        phase: 0,
+        duration: 0.85,
+        fromPos: forceDir === 'fwd' ? 0.22 : 0.78,
+        toPos: forceDir === 'fwd' ? 0.56 : 0.44,
+        dirSign: forceDir === 'fwd' ? 1 : -1,
+        gaugeMode: 'none',
+        forceMachine: m,
+        forceDir,
+        targetForceKn: val
+      };
+      playThrowSound('slip');
+      showLiveFeedback(`⚡ 电动扳动空转测力中：${m}机 ${forceDir === 'rev' ? '反向(F→D)' : '正向(D→F)'}…`, 'info');
+      syncThrowBarUI();
+      return;
+    }
+
+    // 3) Free switch throw between 定位(D) & 反位(F)
+    const targetPos = dir === 'normal'
+      ? 0.0
+      : dir === 'reverse'
+        ? 1.0
+        : (cyclePos < 0.5 ? 1.0 : 0.0);
+    if (Math.abs(cyclePos - targetPos) < 0.05) {
+      showLiveFeedback(`ℹ 道岔当前已在${targetPos >= 0.5 ? '反位(F)' : '定位(D)'}，可点另一侧按钮或【⚡ 扳动试验】换位`, 'info');
+      return;
+    }
+    maintThrowAnim = {
+      active: true,
+      kind: 'free',
+      phase: 0,
+      duration: 0.95,
+      fromPos: cyclePos,
+      toPos: targetPos,
+      dirSign: targetPos > cyclePos ? 1 : -1,
+      gaugeMode: 'none',
+      forceMachine: 'C',
+      forceDir: 'fwd',
+      targetForceKn: 0
+    };
+    playThrowSound('lock');
+    showLiveFeedback(`⚡ 电动扳动：${cyclePos >= 0.5 ? '反位(F)' : '定位(D)'} → ${targetPos >= 0.5 ? '反位(F)' : '定位(D)'}`, 'info');
+    syncThrowBarUI();
+  }
+
+  if (vpBtnThrowNormal) vpBtnThrowNormal.addEventListener('click', () => triggerElectricThrow('normal'));
+  if (vpBtnThrowTest) vpBtnThrowTest.addEventListener('click', () => triggerElectricThrow('toggle'));
+  if (vpBtnThrowReverse) vpBtnThrowReverse.addEventListener('click', () => triggerElectricThrow('reverse'));
 
   const handleCrankAction = (action) => {
     const st = maintEngine.getState();
@@ -1489,6 +1689,7 @@ export function mountZdj9Trainer(container, options = {}) {
       }
       applySignalForCycle(cyclePos, false);
       if (lastMeterPointId && meter.isVisible()) refreshMeterReading(lastMeterPointId, false);
+      syncThrowBarUI();
     },
     onSelectTool: (tool) => {
       activeMaintTool = tool;
@@ -1521,7 +1722,8 @@ export function mountZdj9Trainer(container, options = {}) {
       showLiveFeedback(`已切换工具：${MAINT_TOOL_LABELS[tool] || tool}（仅高亮对应可操作区域）`, 'info');
       refreshToolHighlights();
     },
-    onRunGaugeTest: (m) => runGaugeTest(m),
+    onElectricThrow: (dir) => triggerElectricThrow(dir),
+    onRunGaugeTest: (m) => placeGaugeHammer(m),
     onCrankAction: (act) => handleCrankAction(act),
     onToggleCableBox: () => {
       const next = !bench.isCableBoxOpen('C');
@@ -1598,7 +1800,10 @@ export function mountZdj9Trainer(container, options = {}) {
     powerState = 'live';
     lastMeterPointId = null;
     gaugeBlockMode = 'none';
+    gaugeTestExecuted = false;
+    maintThrowAnim.active = false;
     bench.setGaugeBlock('none');
+    bench.setGaugeSlipMachine(null);
     bench.setGapGaugeVisible(false);
     bench.setSteelRulerState({ visible: false });
     bench.setCableBoxOpen(false, 'both');
@@ -1664,6 +1869,8 @@ export function mountZdj9Trainer(container, options = {}) {
     powerState = 'live';
     lastMeterPointId = null;
     gaugeBlockMode = 'none';
+    gaugeTestExecuted = false;
+    maintThrowAnim.active = false;
     crankInserted = false;
     lastCrankAngle = 0;
     crankSpinAnim.active = false;
@@ -1675,6 +1882,7 @@ export function mountZdj9Trainer(container, options = {}) {
     zdj9.setStructuralMode('closed');
     zdj9.setScenarioKinematics({ mode: 'normal', normalGapMm: activeMaintScenario.gap.normalMm, reverseGapMm: activeMaintScenario.gap.reverseMm, contactsEngaged: true });
     bench.setGaugeBlock('none');
+    bench.setGaugeSlipMachine(null);
     bench.setGapGaugeVisible(false);
     bench.setSteelRulerState({ visible: false });
     bench.setCableBoxOpen(false, 'both');
@@ -1700,7 +1908,7 @@ export function mountZdj9Trainer(container, options = {}) {
     maintUI.setToolActive('key');
     maintUI.setCableLidActive(false);
     maintUI.setCleanupDone(false);
-    maintUI.setGaugeStatus('未插入试验垫块（右键 3D 试验锤可快速取出）');
+    maintUI.setGaugeStatus('先夹入垫块，再点【⚡ 扳动试验】验证锁闭/不锁闭（右键锤体可取出）');
     maintUI.setCrankStatus('手摇前须断开启动电遮断器（右键摇把可取出）');
     activeMaintTool = 'key';
     meter.setPowerState(true);
@@ -1876,7 +2084,7 @@ export function mountZdj9Trainer(container, options = {}) {
       const mHits = raycaster.intersectObjects(bench.maintPickMeshes, false).filter((h) => !h.object.userData.disabled);
       const pid = mHits[0]?.object?.userData?.maintPointId;
       if (pid === 'HAND_CRANK_PORT' && crankInserted) kind = 'hand_crank';
-      else if (pid === 'GAUGE_24_POINT' && gaugeBlockMode !== 'none') kind = 'gauge_hammer';
+      else if ((pid === 'GAUGE_24_POINT' || pid === 'GAUGE_6_POINT') && gaugeBlockMode !== 'none') kind = 'gauge_hammer';
     }
     if (kind === 'hand_crank' && crankInserted) {
       e.preventDefault();
@@ -1888,10 +2096,11 @@ export function mountZdj9Trainer(container, options = {}) {
     } else if (kind === 'gauge_hammer' && gaugeBlockMode !== 'none') {
       e.preventDefault();
       openCtxMenuAt(e.clientX, e.clientY, [
-        { label: `⏏ 取出 ${gaugeBlockMode} 试验锤（恢复正常）`, danger: true, action: () => runGaugeTest('none') },
-        { label: '切换 2mm 试验锤(C机)', action: () => runGaugeTest('2mm') },
-        { label: '切换 4mm 试验锤(C机)', action: () => runGaugeTest('4mm') },
-        { label: '切换 6mm 试验锤(D机)', action: () => runGaugeTest('6mm') }
+        { label: '⚡ 立即电动扳动试验', action: () => triggerElectricThrow('toggle') },
+        { label: `⏏ 取出 ${gaugeBlockMode} 试验锤（恢复正常）`, danger: true, action: () => placeGaugeHammer('none') },
+        { label: '切换 一牵 2mm 锤(C机·锁闭)', action: () => placeGaugeHammer('2mm') },
+        { label: '切换 一牵 4mm 锤(C机·不锁)', action: () => placeGaugeHammer('4mm') },
+        { label: '切换 二牵 6mm 锤(D机·不锁)', action: () => placeGaugeHammer('6mm') }
       ]);
     }
   });
@@ -1998,6 +2207,63 @@ export function mountZdj9Trainer(container, options = {}) {
         maintUI.setCrankStatus(`已手摇至${isRev ? '反位(F)' : '定位(D)'} · 回弹 ${crankSpinAnim.targetReboundDeg}° · C机缺口 ${cMm.toFixed(1)}mm / D机 ${dMm.toFixed(1)}mm`);
         showLiveFeedback(`🔄 手摇到位：${isRev ? '反位(F)' : '定位(D)'} · C机缺口 ${cMm.toFixed(1)}mm / D机 ${dMm.toFixed(1)}mm`, 'ok');
         syncHandCrankHud(crankSpinAnim.targetReboundDeg);
+      }
+    }
+
+    if (maintThrowAnim.active) {
+      maintThrowAnim.phase = Math.min(1.0, maintThrowAnim.phase + dt / maintThrowAnim.duration);
+      const p = maintThrowAnim.phase;
+      const eased = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+      cyclePos = THREE.MathUtils.lerp(maintThrowAnim.fromPos, maintThrowAnim.toPos, eased);
+      bench.setCycleState(cyclePos, p < 0.99, maintThrowAnim.dirSign);
+      updatePosPill(cyclePos, p < 0.99);
+      if (maintThrowAnim.kind === 'gauge_4mm' && p > 0.55) {
+        bench.setGaugeSlipMachine('C');
+      } else if (maintThrowAnim.kind === 'gauge_6mm' && p > 0.55) {
+        bench.setGaugeSlipMachine('D');
+      }
+      if (maintThrowAnim.kind === 'force') {
+        const curKn = maintThrowAnim.targetForceKn * Math.min(1, p * 1.15);
+        forceMeter.setReading({
+          stageTag: `${maintThrowAnim.forceMachine}机 · ${maintThrowAnim.forceDir === 'rev' ? '反向' : '正向'}扳动测力中…`,
+          value: `${curKn.toFixed(2)} kN`,
+          ratioPct: (curKn / 10.0) * 100,
+          status: 'warn'
+        });
+      }
+      if (p >= 1.0) {
+        const finished = { ...maintThrowAnim };
+        maintThrowAnim.active = false;
+        if (finished.kind === 'free') {
+          cyclePos = finished.toPos;
+          bench.setCycleState(cyclePos, false, finished.dirSign);
+          applySignalForCycle(cyclePos, false);
+          const gv = getActiveGapValues();
+          const isRev = cyclePos >= 0.5;
+          const cMm = isRev ? gv.cReverseMm : gv.cNormalMm;
+          const dMm = isRev ? gv.dReverseMm : gv.dNormalMm;
+          showLiveFeedback(`⚡ 电动扳动到位：${isRev ? '反位(F)' : '定位(D)'} · C缺口 ${cMm.toFixed(1)}mm / D缺口 ${dMm.toFixed(1)}mm`, 'ok');
+          maintEngine.record('electric_throw', `室内联控电动扳动至${isRev ? '反位(F)' : '定位(D)'}`);
+          syncThrowBarUI();
+        } else if (finished.kind.startsWith('gauge_')) {
+          finalizeGaugeThrowOutcome(finished.gaugeMode);
+        } else if (finished.kind === 'force') {
+          const st = maintEngine.getState();
+          const m = finished.forceMachine;
+          const dir = finished.forceDir;
+          const val = finished.targetForceKn;
+          if (dir === 'rev') forceMeasuredRev[m] = val;
+          else forceMeasuredFwd[m] = val;
+          if (m === 'D') st.forceTestedD = true;
+          else st.forceTestedC = true;
+          forceSlipTimer = 0.4;
+          playMeterBeep();
+          maintEngine.record('force_slip_test', `电动扳动 FY-15K 测 ${m}机${dir === 'rev' ? '反向' : '正向'}摩擦转换力 → ${val.toFixed(2)} kN`);
+          renderForceResult(m, dir, val);
+          showLiveFeedback(`🏋️ [${m}机${dir === 'rev' ? '反向' : '正向'}测力] 峰值 ${val.toFixed(2)} kN`, 'ok');
+          syncThrowBarUI();
+          syncMaintSteps();
+        }
       }
     }
 

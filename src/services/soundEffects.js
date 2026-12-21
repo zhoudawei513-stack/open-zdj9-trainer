@@ -100,3 +100,56 @@ export function playKeyUnlockSound(opening = true) {
     // Silent fallback
   }
 }
+
+export function playThrowSound(outcome = 'lock') {
+  try {
+    const ctx = getCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    // Brief electric motor whir
+    const motor = ctx.createOscillator();
+    const mGain = ctx.createGain();
+    motor.type = 'sawtooth';
+    motor.frequency.setValueAtTime(125, now);
+    motor.frequency.linearRampToValueAtTime(outcome === 'slip' ? 148 : 168, now + 0.32);
+    mGain.gain.setValueAtTime(0.001, now);
+    mGain.gain.linearRampToValueAtTime(0.045, now + 0.06);
+    mGain.gain.linearRampToValueAtTime(0.032, now + 0.34);
+    mGain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+    motor.connect(mGain);
+    mGain.connect(ctx.destination);
+    motor.start(now);
+    motor.stop(now + 0.44);
+
+    if (outcome === 'slip') {
+      // Low pulsing friction-clutch slip buzz
+      [0.36, 0.50, 0.64].forEach((offset) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(98, now + offset);
+        gain.gain.setValueAtTime(0.055, now + offset);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.095);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + offset);
+        osc.stop(now + offset + 0.10);
+      });
+    } else {
+      // Crisp mechanical locking click
+      const click = ctx.createOscillator();
+      const cGain = ctx.createGain();
+      click.type = 'triangle';
+      click.frequency.setValueAtTime(640, now + 0.38);
+      click.frequency.exponentialRampToValueAtTime(220, now + 0.45);
+      cGain.gain.setValueAtTime(0.16, now + 0.38);
+      cGain.gain.exponentialRampToValueAtTime(0.001, now + 0.46);
+      click.connect(cGain);
+      cGain.connect(ctx.destination);
+      click.start(now + 0.38);
+      click.stop(now + 0.48);
+    }
+  } catch {
+    // Silent fallback
+  }
+}

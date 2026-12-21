@@ -91,6 +91,11 @@ export const CAMERA_PRESETS = {
     label: '试验锤特写',
     pos: [0.46, 1.38, 1.18],
     target: [0.05, 1.04, 0.88]
+  },
+  hammer_d_closeup: {
+    label: '二牵6mm特写',
+    pos: [0.46, 1.38, -0.22],
+    target: [0.05, 1.04, -0.52]
   }
 };
 
@@ -1054,6 +1059,10 @@ export function createBenchScene(scene) {
   anchorGauge24.position.set(0.88, 1.05, -0.045);
   benchGroup.add(anchorGauge24);
 
+  const anchorGauge6 = new THREE.Object3D();
+  anchorGauge6.position.set(-0.43, 1.05, -0.045);
+  benchGroup.add(anchorGauge6);
+
   const anchorDMachine = new THREE.Object3D();
   anchorDMachine.position.set(D_X, 1.14, 0.46);
   benchGroup.add(anchorDMachine);
@@ -1107,10 +1116,10 @@ export function createBenchScene(scene) {
   addHitBox([0.28, 0.14, 0.34], [C_X + 0.08, 0.98, -0.58], 'STROKE_C_POINT', '一牵开程 (C机 160±3mm)');
   addHitBox([0.28, 0.14, 0.34], [D_X + 0.08, 0.98, -0.58], 'STROKE_D_POINT', '二牵开程 (D机 70±3mm)');
   addHitBox([0.28, 0.14, 0.18], [1.02, 0.98, -0.06], 'RAIL_FIT_CHECK', '密贴长度与开程检查区');
-  // 2/4/6mm safety hammer test zones & FY-15K force test zone
-  addHitBox([0.18, 0.15, 0.16], [0.78, 1.01, -0.045], 'GAUGE_24_POINT', '2/4mm 安全试验区 (C机)');
-  addHitBox([0.14, 0.15, 0.16], [-0.43, 1.01, -0.045], 'GAUGE_24_POINT', '6mm 安全试验区 (D机)', false);
-  addHitBox([0.18, 0.16, 0.16], [-0.61, 1.01, -0.045], 'FORCE_TEST_POINT', '摩擦力测力点 (FY-15K)');
+  // 2/4mm (1st traction C) & 6mm (2nd traction D) safety hammer test zones & non-overlapping FY-15K force test zone
+  addHitBox([0.20, 0.15, 0.16], [0.80, 1.01, -0.045], 'GAUGE_24_POINT', '第一牵引点 2mm锁闭/4mm不锁闭 (C机)');
+  addHitBox([0.16, 0.15, 0.16], [-0.43, 1.01, -0.045], 'GAUGE_6_POINT', '第二牵引点 6mm不锁闭 (D机)');
+  addHitBox([0.16, 0.16, 0.16], [-0.63, 1.01, -0.045], 'FORCE_TEST_POINT', '摩擦力测力点 (FY-15K)');
   // Hand crank port
   addHitBox([0.22, 0.18, 0.22], [C_X - 0.205, 1.03, 0.90], 'HAND_CRANK_PORT', '手摇把插孔 (第2级反弹)');
   // C-machine & D-machine Indication Gap windows (left-center half, non-overlapping with internal Wago terminal strips!)
@@ -1378,6 +1387,10 @@ export function createBenchScene(scene) {
   const setSafetyBeaconActive = (active) => { safetyBeaconActive = Boolean(active); };
 
   let gapGaugeActive = false;
+  let gaugeSlipMachine = null;
+  const setGaugeSlipMachine = (m = null) => {
+    gaugeSlipMachine = m === 'C' || m === 'D' ? m : null;
+  };
 
   const setGaugeBlock = (mode = 'none') => {
     crossHammer.group.visible = false;
@@ -1441,7 +1454,8 @@ export function createBenchScene(scene) {
       { id: 'STROKE_D_POINT', label: '二牵开程[直尺70mm]', toolHint: 'ruler', worldPos: readPos(anchorStrokeD) },
       { id: 'BP_GAP_CHECK', label: 'C机表示缺口[2±0.5mm]', toolHint: 'feeler', worldPos: gapAnchor },
       { id: 'GAP_D_CHECK', label: 'D机表示缺口[4±1.5mm]', toolHint: 'feeler', worldPos: readPos(anchorGapD) },
-      { id: 'GAUGE_24_POINT', label: '2/4mm 安全试验[第1级]', toolHint: 'gauge_24', worldPos: readPos(anchorGauge24) },
+      { id: 'GAUGE_24_POINT', label: '一牵 2mm锁闭/4mm不锁闭[C机]', toolHint: 'gauge_24', worldPos: readPos(anchorGauge24) },
+      { id: 'GAUGE_6_POINT', label: '二牵 6mm不锁闭试验[D机]', toolHint: 'gauge_24', worldPos: readPos(anchorGauge6) },
       { id: 'HAND_CRANK_PORT', label: '手摇把插孔[第2级反弹]', toolHint: 'crank', worldPos: zdj9.getMaintenanceLocalAnchor('HAND_CRANK_PORT') },
       { id: 'D_MACHINE_CHECK', label: 'D机二牵[含挤脱器]', toolHint: 'feeler', worldPos: readPos(anchorDMachine) },
       { id: 'FORCE_TEST_POINT', label: '摩擦力测力点[1.5级]', toolHint: 'force_gauge', worldPos: readPos(anchorForcePoint) }
@@ -1522,15 +1536,11 @@ export function createBenchScene(scene) {
     zdj9D.syncMechanicalCycle(dCyclePos, isMoving, dirSign, dt);
     movableBlades.position.z = THREE.MathUtils.lerp(POS_NORMAL_Z, POS_REVERSE_Z, rodPhase);
 
-    if (forceSlipActive) {
-      zdj9.setClutchSlipHighlight(forceTargetMachine === 'C', dt);
-      zdj9D.setClutchSlipHighlight(forceTargetMachine === 'D', dt);
-      obsBlock15.material.emissiveIntensity = 0.5 + Math.sin(elapsed * 26.0) * 0.35;
-    } else {
-      zdj9.setClutchSlipHighlight(false, dt);
-      zdj9D.setClutchSlipHighlight(false, dt);
-      obsBlock15.material.emissiveIntensity = 0.25;
-    }
+    const cSlip = (forceSlipActive && forceTargetMachine === 'C') || gaugeSlipMachine === 'C';
+    const dSlip = (forceSlipActive && forceTargetMachine === 'D') || gaugeSlipMachine === 'D';
+    zdj9.setClutchSlipHighlight(cSlip, dt);
+    zdj9D.setClutchSlipHighlight(dSlip, dt);
+    obsBlock15.material.emissiveIntensity = forceSlipActive ? 0.5 + Math.sin(elapsed * 26.0) * 0.35 : 0.25;
 
     if (zdj9.isTrailFaultMode() || signalAspect === 'alarm_flash') {
       sigGreenMat.emissiveIntensity = 0.08;
@@ -1570,6 +1580,7 @@ export function createBenchScene(scene) {
     syncLidHitboxes,
     setSafetyBeaconActive,
     setGaugeBlock,
+    setGaugeSlipMachine,
     setGapGaugeVisible,
     setSteelRulerState,
     setForceRigState,

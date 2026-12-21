@@ -80,7 +80,7 @@ export function createMaintenanceEngine() {
     return { alreadyPenalized: false, code: spec.code, penalty: spec.penalty, message: spec.message };
   };
 
-  const priorityPrerequisitesMet = () => Boolean(state.checkedRailFit && state.tested2mm && state.tested4mm);
+  const priorityPrerequisitesMet = () => Boolean(state.checkedRailFit && state.tested2mm && state.tested4mm && state.tested6mmD);
 
   const getStepStatus = () => {
     const needsTighten = Boolean(scenario?.bolts?.BOLT_HANGING_IRON?.loose);
@@ -90,9 +90,7 @@ export function createMaintenanceEngine() {
     const measuredInd = state.cableBoxMeasured || state.internalIndMeasured;
     const boltsDone = state.checkedMountBolt && state.checkedHangingBolt && (!needsTighten || state.tightenedHangingBolt);
     const strokeDone = needDF ? (state.checkedRailFit && state.checkedDMachine) : state.checkedRailFit;
-    const gaugeDone = needDF
-      ? (state.tested2mm && state.tested4mm && state.tested6mmD && state.gaugeCleared)
-      : (state.tested2mm && state.tested4mm && state.gaugeCleared);
+    const gaugeDone = state.tested2mm && state.tested4mm && state.tested6mmD && state.gaugeCleared;
     const forceDone = needDF
       ? (state.forceTestedD && state.forceCalibratedD && state.forceObstacleCleared)
       : ((state.forceTestedC || state.forceTestedD) && state.forceObstacleCleared);
@@ -120,7 +118,7 @@ export function createMaintenanceEngine() {
       'L-1': state.safetyConfirmed && boltsDone,
       L0: strokeDone,
       'L0.5': state.checkedRailFit,
-      L1: needDF ? (state.tested2mm && state.tested4mm && state.tested6mmD) : (state.tested2mm && state.tested4mm),
+      L1: state.tested2mm && state.tested4mm && state.tested6mmD,
       'L1.5': needDF ? (state.forceTestedD && state.forceCalibratedD) : Boolean(state.forceTestedC || state.forceTestedD),
       L2: state.crankTested,
       L3: boltsDone && state.checkedRailFit,
@@ -169,11 +167,9 @@ export function createMaintenanceEngine() {
           : (state.checkedRailFit ? 10 : 0)
       },
       gauge_24: {
-        label: needDF ? '1级 2/4/6mm试验' : '1级 2/4mm 试验',
+        label: '1级 一牵2/4mm与二牵6mm',
         max: 15,
-        score: needDF
-          ? (state.tested2mm ? 5 : 0) + (state.tested4mm ? 5 : 0) + (state.tested6mmD && state.gaugeCleared ? 5 : 0)
-          : (state.tested2mm ? 7 : 0) + (state.tested4mm && state.gaugeCleared ? 8 : 0)
+        score: (state.tested2mm ? 5 : 0) + (state.tested4mm ? 5 : 0) + (state.tested6mmD && state.gaugeCleared ? 5 : 0)
       },
       force_test: {
         label: '1.5级 摩擦转换力测试',

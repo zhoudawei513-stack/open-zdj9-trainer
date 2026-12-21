@@ -39,15 +39,25 @@ export function createMaintenanceUI(leftSlot, rightSlot, scenarios, callbacks = 
       </div>
     </div>
 
+    <div class="trn-section" id="mnt-throw-box">
+      <div class="trn-kicker">ELECTRIC SWITCH THROW</div>
+      <div class="trn-grid-3">
+        <button type="button" class="trn-mini-btn" id="mnt-btn-throw-normal">⬅ 定位(D)</button>
+        <button type="button" class="trn-mini-btn trn-btn-throw-main" id="mnt-btn-throw-toggle">⚡ 联控扳动</button>
+        <button type="button" class="trn-mini-btn" id="mnt-btn-throw-reverse">反位(F) ➡</button>
+      </div>
+      <div class="trn-desc" id="mnt-throw-status">室内联控电动扳动：支持常态换位、2/4/6mm 扳动试验与拉力测力</div>
+    </div>
+
     <div class="trn-section" id="mnt-gauge-box">
-      <div class="trn-kicker">2mm / 4mm / 6mm TEST</div>
+      <div class="trn-kicker">1ST 2/4mm &amp; 2ND 6mm TEST</div>
       <div class="mnt-gauge-grid-4">
-        <button type="button" class="trn-mini-btn" id="mnt-btn-test-2mm">2mm 试验(C机)</button>
-        <button type="button" class="trn-mini-btn" id="mnt-btn-test-4mm">4mm 试验(C机)</button>
-        <button type="button" class="trn-mini-btn" id="mnt-btn-test-6mm">6mm 试验(D机)</button>
+        <button type="button" class="trn-mini-btn" id="mnt-btn-test-2mm">一牵 2mm(锁闭)</button>
+        <button type="button" class="trn-mini-btn" id="mnt-btn-test-4mm">一牵 4mm(不锁)</button>
+        <button type="button" class="trn-mini-btn" id="mnt-btn-test-6mm">二牵 6mm(不锁)</button>
         <button type="button" class="trn-mini-btn" id="mnt-btn-test-clear">取出垫块</button>
       </div>
-      <div class="trn-desc" id="mnt-gauge-status">未插入试验垫块（右键 3D 试验锤可快速取出）</div>
+      <div class="trn-desc" id="mnt-gauge-status">先夹入垫块，再点【⚡ 扳动试验】验证锁闭/不锁闭（右键锤体可取出）</div>
     </div>
 
     <div class="trn-section" id="mnt-crank-box">
@@ -114,6 +124,8 @@ export function createMaintenanceUI(leftSlot, rightSlot, scenarios, callbacks = 
   const btnPower = left.querySelector('#mnt-btn-power');
   const radioTip = left.querySelector('#mnt-radio-tip');
   const redline = left.querySelector('#mnt-redline-banner');
+  const throwStatus = left.querySelector('#mnt-throw-status');
+  const btnThrowToggle = left.querySelector('#mnt-btn-throw-toggle');
   const gaugeStatus = left.querySelector('#mnt-gauge-status');
   const crankStatus = left.querySelector('#mnt-crank-status');
   const btnCableLid = left.querySelector('#mnt-btn-cable-lid');
@@ -143,6 +155,10 @@ export function createMaintenanceUI(leftSlot, rightSlot, scenarios, callbacks = 
       callbacks.onSelectTool?.(b.dataset.mntTool);
     });
   });
+
+  left.querySelector('#mnt-btn-throw-normal').addEventListener('click', () => callbacks.onElectricThrow?.('normal'));
+  left.querySelector('#mnt-btn-throw-toggle').addEventListener('click', () => callbacks.onElectricThrow?.('toggle'));
+  left.querySelector('#mnt-btn-throw-reverse').addEventListener('click', () => callbacks.onElectricThrow?.('reverse'));
 
   left.querySelector('#mnt-btn-test-2mm').addEventListener('click', () => callbacks.onRunGaugeTest?.('2mm'));
   left.querySelector('#mnt-btn-test-4mm').addEventListener('click', () => callbacks.onRunGaugeTest?.('4mm'));
@@ -242,6 +258,10 @@ export function createMaintenanceUI(leftSlot, rightSlot, scenarios, callbacks = 
       bottom.classList.toggle('is-blind-mode', Boolean(on));
     },
     setCableLidActive: (on) => btnCableLid.classList.toggle('is-active', on),
+    setThrowStatus: (txt, attention = false) => {
+      if (throwStatus) throwStatus.textContent = txt;
+      if (btnThrowToggle) btnThrowToggle.classList.toggle('is-attention', Boolean(attention));
+    },
     setGaugeStatus: (txt) => { gaugeStatus.textContent = txt; },
     setCrankStatus: (txt) => { crankStatus.textContent = txt; },
     showRedLine: (msg) => {
