@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isEn, t, PART_EN, translatePointLabel } from '../i18n/i18n.js';
 
 /**
  * Projects 3D world anchors for:
@@ -73,14 +74,15 @@ export function createTestPointOverlay(layerEl, callbacks = {}) {
     if (tpBtnMap.has(tp.id)) {
       const existing = tpBtnMap.get(tp.id);
       const lbl = existing.querySelector('.trn-tp-label');
-      if (lbl && lbl.textContent !== tp.label) lbl.textContent = tp.label;
+      const disp = translatePointLabel(tp.id, tp.label);
+      if (lbl && lbl.textContent !== disp) lbl.textContent = disp;
       return existing;
     }
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'trn-tp-pin';
     btn.dataset.pointId = tp.id;
-    btn.innerHTML = `<span class="trn-tp-dot"></span><span class="trn-tp-label">${tp.label}</span>`;
+    btn.innerHTML = `<span class="trn-tp-dot"></span><span class="trn-tp-label">${translatePointLabel(tp.id, tp.label)}</span>`;
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       callbacks.onClickTestPoint?.(tp.id);
@@ -187,6 +189,9 @@ export function createTestPointOverlay(layerEl, callbacks = {}) {
         const maxY = rect.height - 54;
         list.forEach((it) => {
           const entry = ensurePartNode(it.part);
+          const partLbl = isEn() && PART_EN[it.part.id] ? PART_EN[it.part.id].shortName : it.part.shortName;
+          const spanText = entry.pin.querySelector('span:last-child');
+          if (spanText && spanText.textContent !== partLbl) spanText.textContent = partLbl;
           const py = Math.min(maxY, Math.max(lastY, it.sy));
           lastY = py + step;
           const px = side === 'left' ? 14 : rect.width - 134;
@@ -233,7 +238,7 @@ export function createTestPointOverlay(layerEl, callbacks = {}) {
       btn.classList.toggle('is-recommended', isRec && gate.allowed);
       btn.classList.toggle('is-tool-locked', !gate.allowed);
       btn.classList.toggle('is-checked', checkedPoints.has(tp.id));
-      btn.title = gate.allowed ? '' : (gate.reason || '请切换对应工具');
+      btn.title = gate.allowed ? '' : (gate.reason || t('请切换对应工具', 'Switch to the matching tool'));
       visibleTps.push({ tp, btn, ax: s.x, ay: s.y, x: s.x, y: s.y, w: 122, h: 26 });
     });
 

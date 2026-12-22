@@ -1,3 +1,5 @@
+import { t } from '../i18n/i18n.js';
+
 /**
  * Standalone portable digital Traction / Friction Force Gauge (FY-15K).
  * Physically separate instrument from the 287C digital multimeter:
@@ -87,6 +89,8 @@ export function createVirtualForceMeter(container, callbacks = {}) {
   const obsTagEl = wrap.querySelector('#fm-obs-tag');
 
   let currentMachine = 'D';
+  let lastPowerLive = true;
+  let lastInserted = false;
 
   const applyMachineBand = (m) => {
     currentMachine = m === 'C' ? 'C' : 'D';
@@ -132,17 +136,32 @@ export function createVirtualForceMeter(container, callbacks = {}) {
   applyMachineBand('D');
 
   return {
+    setLang: () => {
+      const sub = wrap.querySelector('.fm-sub');
+      if (sub) sub.textContent = t('独立拉压力测力仪', 'Standalone Force Gauge');
+      const setT = (sel, zh, en) => { const el = wrap.querySelector(sel); if (el) el.textContent = t(zh, en); };
+      setT('[data-fm-machine="C"]', 'C 机一牵 · 5.0–5.6 kN', 'C-Mach 1st · 5.0–5.6 kN');
+      setT('[data-fm-machine="D"]', 'D 机二牵 · 7.6–8.2 kN', 'D-Mach 2nd · 7.6–8.2 kN');
+      setT('#fm-btn-insert', '① 断电夹入 15mm 障碍物', '① Power-Off 15mm Block');
+      setT('#fm-btn-fwd', '② 扳动正向测力 (D→F)', '② Throw Fwd (D→F)');
+      setT('#fm-btn-rev', '③ 扳动反向测力 (F→D)', '③ Throw Rev (F→D)');
+      setT('#fm-btn-clear', '④ 撤除障碍物复位', '④ Clear Block & Reset');
+      pwrBadge.textContent = lastPowerLive ? t('⚡ 带电', '⚡ LIVE') : t('🔒 已断电', '🔒 OFF');
+      obsTagEl.textContent = lastInserted ? t('障碍物：15mm 已夹入', 'Block: 15mm Inserted') : t('障碍物：未夹入', 'Block: None');
+    },
     show: () => { wrap.hidden = false; },
     hide: () => { wrap.hidden = true; },
     isVisible: () => !wrap.hidden,
     setMachine: (m) => applyMachineBand(m),
     getMachine: () => currentMachine,
     setPowerState: (isLive) => {
-      pwrBadge.textContent = isLive ? '⚡ 带电' : '🔒 已断电';
+      lastPowerLive = Boolean(isLive);
+      pwrBadge.textContent = isLive ? t('⚡ 带电', '⚡ LIVE') : t('🔒 已断电', '🔒 OFF');
       pwrBadge.className = `fm-pwr ${isLive ? 'is-live' : 'is-off'}`;
     },
     setObstacleInserted: (yes) => {
-      obsTagEl.textContent = yes ? '障碍物：15mm 已夹入' : '障碍物：未夹入';
+      lastInserted = Boolean(yes);
+      obsTagEl.textContent = yes ? t('障碍物：15mm 已夹入', 'Block: 15mm Inserted') : t('障碍物：未夹入', 'Block: None');
       obsTagEl.classList.toggle('is-inserted', Boolean(yes));
     },
     setReading: ({

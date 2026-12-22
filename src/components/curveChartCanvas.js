@@ -1,3 +1,5 @@
+import { isEn, t, SCENARIO_EN } from '../i18n/i18n.js';
+
 /**
  * Zero-dependency high-DPI Canvas 2D interactive three-phase current chart
  * with T1-T6 stage shading, dashed reference curve, feature highlight bands,
@@ -338,18 +340,41 @@ export function createCurveChartCanvas(container, callbacks = {}) {
   if (resizeObserver) resizeObserver.observe(canvas);
   setTimeout(resize, 30);
 
+  const syncHeaderBadges = () => {
+    const titleEl = header.querySelector('.trn-chart-title');
+    if (titleEl) titleEl.textContent = t('三相动作电流曲线（6.5s · T1–T6 阶段）', '3-Phase Action Current Curve (6.5s · T1–T6)');
+    const setLeg = (cls, zh, en) => {
+      const el = header.querySelector(`.${cls}`);
+      if (el) el.innerHTML = `<i></i>${t(zh, en)}`;
+    };
+    setLeg('trn-leg-a', 'A相', 'Ph A');
+    setLeg('trn-leg-b', 'B相', 'Ph B');
+    setLeg('trn-leg-c', 'C相', 'Ph C');
+    setLeg('trn-leg-ref', '基准曲线', 'Baseline');
+    if (scenario?.curveData) {
+      const scEn = SCENARIO_EN[scenario.scenarioId];
+      dirBadgeEl.textContent = isEn() && scEn ? scEn.directionBadge : (scenario.curveData.directionBadge || '定位(D) → 反位(F)');
+      outcomeBadgeEl.textContent = isEn() && scEn ? scEn.outcomeBadge : (scenario.curveData.outcomeBadge || '');
+      outcomeBadgeEl.className = `trn-outcome-badge is-${scenario.curveData.outcomeSeverity || 'ok'}`;
+    }
+    if (!scenario) {
+      readout.textContent = t('点击或拖动曲线时间轴，可实时定格 3D 转辙机机械动作瞬间', 'Click or drag the timeline to scrub the 3D switch action in real time');
+    }
+  };
+
   return {
     setScenario: (nextScenario) => {
       scenario = nextScenario;
       playheadRatio = 0;
       hoverRatio = null;
-      if (scenario?.curveData) {
-        dirBadgeEl.textContent = scenario.curveData.directionBadge || '定位(D) → 反位(F)';
-        outcomeBadgeEl.textContent = scenario.curveData.outcomeBadge || '';
-        outcomeBadgeEl.className = `trn-outcome-badge is-${scenario.curveData.outcomeSeverity || 'ok'}`;
-      }
+      syncHeaderBadges();
       resize();
       if (scenario) updateReadout(0);
+    },
+    setLang: () => {
+      syncHeaderBadges();
+      draw();
+      if (scenario) updateReadout(playheadRatio);
     },
     setPlayheadRatio: (ratio) => {
       playheadRatio = Math.max(0, Math.min(1, ratio));

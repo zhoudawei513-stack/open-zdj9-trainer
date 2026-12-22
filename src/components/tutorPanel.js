@@ -1,3 +1,5 @@
+import { isEn, t } from '../i18n/i18n.js';
+
 /**
  * AI Mentor side panel with remote/offline mode badge, Socratic Q&A chat,
  * quick-prompt chips, and collapsible endpoint configuration drawer.
@@ -59,14 +61,40 @@ export function createTutorPanel(container, callbacks = {}) {
     appendMessage('system', apiInput.value.trim() ? '已更新远程导师接口（请求失败或 4s 超时将自动回退离线规则引擎）。' : '已切换回纯离线规则导师模式。');
   });
 
+  let lastModeUsed = 'offline';
   const setModeBadge = (modeUsed) => {
-    if (modeUsed === 'remote') {
-      badge.textContent = '联机 AI 导师';
+    lastModeUsed = modeUsed === 'remote' ? 'remote' : 'offline';
+    if (lastModeUsed === 'remote') {
+      badge.textContent = t('联机 AI 导师', 'Remote AI Tutor');
       badge.className = 'trn-mode-badge is-remote';
     } else {
-      badge.textContent = '离线规则导师';
+      badge.textContent = t('离线规则导师', 'Offline Rule Tutor');
       badge.className = 'trn-mode-badge is-offline';
     }
+  };
+
+  const applyStaticLang = () => {
+    const titleEl = wrap.querySelector('.trn-panel-title');
+    if (titleEl) titleEl.textContent = t('数字导师引导', 'AI Digital Tutor');
+    setModeBadge(lastModeUsed);
+    const cfgLbl = wrap.querySelector('.trn-cfg-label');
+    if (cfgLbl) cfgLbl.textContent = t('远程导师 HTTP Endpoint（留空或超时自动回退离线引擎）', 'Remote Tutor HTTP Endpoint (auto-falls back offline on timeout)');
+    apiSave.textContent = t('保存', 'Save');
+    const chips = wrap.querySelectorAll('.trn-chip-btn');
+    const chipSpecs = [
+      { zh: '下一步引导', zhQ: '下一步我应该先看什么？', en: 'Next Step', enQ: 'What should I check next?' },
+      { zh: '区分 T6 与 T7', zhQ: '怎么区分 T6 和 T7 失表？', en: 'T6 vs T7', enQ: 'How to distinguish T6 from T7 loss of indication?' },
+      { zh: '缺口测量标准', zhQ: '缺口标准是多少？怎么测？', en: 'Gap Standards', enQ: 'What are the indication gap standards?' }
+    ];
+    chips.forEach((btn, i) => {
+      const sp = chipSpecs[i];
+      if (!sp) return;
+      btn.textContent = isEn() ? sp.en : sp.zh;
+      btn.dataset.q = isEn() ? sp.enQ : sp.zhQ;
+    });
+    input.placeholder = t('向导师提问（启发引导，不直接剧透答案）...', 'Ask the tutor (Socratic guidance, no spoilers)...');
+    const submitBtn = form.querySelector('button[type="submit"]');
+    if (submitBtn) submitBtn.textContent = t('提问', 'Ask');
   };
 
   const appendMessage = (role, text) => {
@@ -101,6 +129,7 @@ export function createTutorPanel(container, callbacks = {}) {
   });
 
   return {
+    setLang: () => applyStaticLang(),
     reset: (welcomeText) => {
       messagesEl.innerHTML = '';
       setModeBadge('offline');

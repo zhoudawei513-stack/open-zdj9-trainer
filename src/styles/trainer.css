@@ -58,6 +58,31 @@ html, body {
 .trn-brand-title { font-size: 15px; font-weight: 700; letter-spacing: 0.02em; }
 .trn-brand-sub { font-size: 11px; color: var(--text-muted); }
 .trn-topbar-meta { display: flex; align-items: center; gap: 8px; }
+.trn-lang-switch {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+.trn-lang-btn {
+  padding: 3px 8px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.trn-lang-btn:hover { color: var(--text-main); }
+.trn-lang-btn.is-active {
+  background: rgba(72, 216, 255, 0.22);
+  color: #e0f7ff;
+  box-shadow: inset 0 0 0 1px rgba(72, 216, 255, 0.55);
+}
 
 .trn-pill-tag {
   padding: 4px 10px;

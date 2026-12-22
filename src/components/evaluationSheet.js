@@ -1,3 +1,5 @@
+import { t, translateGrade } from '../i18n/i18n.js';
+
 /**
  * Evaluation result modal (<dialog>) & printable A4 evaluation report builder.
  * Supports customizable reportHeader via mount options (neutral open-source default).
@@ -110,16 +112,16 @@ export function createEvaluationSheet(dialogEl, printRootEl, options = {}) {
         <div class="trn-eval-head">
           <div>
             <div class="trn-kicker">${orgLabel}</div>
-            <h2>考核结算 · ${result.scenarioTitle}</h2>
+            <h2>${t('考核结算', 'Assessment')} · ${result.scenarioTitle}</h2>
           </div>
-          <button type="button" class="trn-icon-btn" id="trn-eval-close" aria-label="关闭">✕</button>
+          <button type="button" class="trn-icon-btn" id="trn-eval-close" aria-label="${t('关闭', 'Close')}">✕</button>
         </div>
 
         <div class="trn-eval-hero">
           <div class="trn-eval-score">${result.finalScore}<small>/100</small></div>
           <div>
-            <div class="trn-eval-grade">${result.grade}</div>
-            <div class="trn-eval-sub">故障类别：${result.faultClass} · 操作步数：${result.trace.length}</div>
+            <div class="trn-eval-grade">${translateGrade(result.grade)}</div>
+            <div class="trn-eval-sub">${t('故障类别', 'Category')}：${result.faultClass} · ${t('操作步数', 'Steps')}：${result.trace.length}</div>
           </div>
         </div>
 
@@ -128,13 +130,13 @@ export function createEvaluationSheet(dialogEl, printRootEl, options = {}) {
         <p class="trn-eval-comment">${result.summaryComment}</p>
 
         <div class="trn-eval-meta-inputs">
-          <input id="trn-meta-name" class="trn-input" type="text" placeholder="学员姓名（用于打印评定表）" />
-          <input id="trn-meta-team" class="trn-input" type="text" placeholder="班组 / 班级（用于打印评定表）" />
+          <input id="trn-meta-name" class="trn-input" type="text" placeholder="${t('学员姓名（用于打印评定表）', 'Trainee Name (for report)')}" />
+          <input id="trn-meta-team" class="trn-input" type="text" placeholder="${t('班组 / 班级（用于打印评定表）', 'Team / Class (for report)')}" />
         </div>
 
         <div class="trn-eval-actions">
-          <button type="button" class="trn-btn" id="trn-eval-retry">重新实训</button>
-          <button type="button" class="trn-btn trn-btn-primary" id="trn-eval-print">打印 / 导出 PDF 评定表</button>
+          <button type="button" class="trn-btn" id="trn-eval-retry">${t('重新实训', 'Retry')}</button>
+          <button type="button" class="trn-btn trn-btn-primary" id="trn-eval-print">${t('打印 / 导出 PDF 评定表', 'Print / Export PDF Report')}</button>
         </div>
       </div>
     `;
@@ -163,5 +165,5 @@ export function createEvaluationSheet(dialogEl, printRootEl, options = {}) {
     if (!dialogEl.open) dialogEl.showModal();
   };
 
-  return { open };
+  return { open, setLang: () => {} };
 }

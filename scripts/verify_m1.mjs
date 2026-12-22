@@ -976,10 +976,44 @@ await page.waitForTimeout(850);
 await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_cross_hammer.png') });
 await page.click('#mnt-btn-test-clear');
 
-// Switch back to Diagnosis Mode cleanly
+// I) V10 Optional Bilingual (中文 / EN) Switch Check
+await page.click('#trn-lang-en');
+await page.waitForTimeout(300);
+const htmlLangEn = await page.evaluate(() => document.documentElement.lang);
+const maintBtnEn = await page.textContent('#trn-switch-maintenance');
+const jobCardTitleEn = await page.textContent('.mnt-jobcard .trn-chart-title');
+const throwBtnEn = await page.textContent('#vp-btn-throw-test');
+const pinToggleEn = await page.textContent('#trn-btn-toggle-pins');
+if (htmlLangEn !== 'en' || !maintBtnEn.includes('Maintenance') || !jobCardTitleEn.includes('Standard Job Card') || !throwBtnEn.includes('Throw') || (!pinToggleEn.includes('Pins'))) {
+  throw new Error(`EN switch failed: lang=${htmlLangEn}, maint=${maintBtnEn}, job=${jobCardTitleEn}, throw=${throwBtnEn}, pin=${pinToggleEn}`);
+}
+await page.click('.trn-chip-btn >> nth=0');
+await page.waitForTimeout(250);
+const tutorReplyEn = await page.textContent('.trn-tutor-messages');
+if (!/[A-Za-z]{6,}/.test(tutorReplyEn)) {
+  throw new Error(`Expected English tutor reply after EN switch, got: ${tutorReplyEn}`);
+}
+await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_v10_bilingual_en_maint.png') });
+
+// Switch back to Diagnosis Mode while in EN and verify bilingual curve chart & cockpit
 await page.click('#trn-switch-diagnosis');
-await page.waitForTimeout(400);
+await page.waitForTimeout(500);
 const backMode = await page.evaluate(() => window.__OPEN_ZDJ9_TRAINER__.getAppMode());
+const chartTitleEn = await page.textContent('.trn-chart-title');
+const safetyBtnEn = await page.textContent('#trn-btn-safety');
+if (!chartTitleEn.includes('3-Phase Action Current Curve') || !safetyBtnEn.includes('Safety')) {
+  throw new Error(`EN Diagnosis Mode mismatch: chart=${chartTitleEn}, safety=${safetyBtnEn}`);
+}
+await page.screenshot({ path: path.join(projectRoot, 'exports', 'verify_v10_bilingual_en_diag.png') });
+
+// Restore default Simplified Chinese (zh-CN)
+await page.click('#trn-lang-zh');
+await page.waitForTimeout(250);
+const htmlLangZh = await page.evaluate(() => document.documentElement.lang);
+const diagBtnZh = await page.textContent('#trn-switch-diagnosis');
+if (htmlLangZh !== 'zh-CN' || !diagBtnZh.includes('曲线诊断模式')) {
+  throw new Error(`ZH restore failed: lang=${htmlLangZh}, diag=${diagBtnZh}`);
+}
 
 await browser.close();
 
@@ -1021,6 +1055,7 @@ console.log(JSON.stringify({
   forceThrowSyncVerified: true,
   gapGaugeCDVerified: true,
   steelRulerVerified: true,
+  bilingualSwitchVerified: true,
   backMode
 }, null, 2));
 

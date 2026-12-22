@@ -1,3 +1,5 @@
+import { t } from '../i18n/i18n.js';
+
 /**
  * Interactive bidirectional hand-crank control HUD for ZDJ9 routine maintenance.
  * Driving the slider (0°–720°) or bidirectional buttons rotates the 3D crank,
@@ -150,6 +152,13 @@ export function createVirtualHandCrank(container, callbacks = {}) {
   });
 
   return {
+    setLang: () => {
+      const setT = (sel, zh, en) => { const el = wrap.querySelector(sel); if (el) el.textContent = t(zh, en); };
+      setT('.hc-title', '🔄 手摇把双向操岔控制', '🔄 Bidirectional Hand Crank Control');
+      setT('#hc-btn-to-norm', '↺ 摇回定位 (F→D)', '↺ Crank Normal (F→D)');
+      setT('#hc-btn-to-rev', '↻ 摇向反位 (D→F)', '↻ Crank Reverse (D→F)');
+      setT('#hc-btn-remove', '⏏ 拔出摇把并复电', '⏏ Remove & Restore Power');
+    },
     open: (state) => {
       wrap.hidden = false;
       syncState(state);

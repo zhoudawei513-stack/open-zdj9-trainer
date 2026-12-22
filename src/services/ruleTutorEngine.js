@@ -1,3 +1,5 @@
+import { isEn } from '../i18n/i18n.js';
+
 /**
  * Offline Socratic rule-based AI tutor fallback.
  * Always guides step-by-step without spoiling the direct diagnosis code.
@@ -5,6 +7,41 @@
 
 export function askRuleTutor({ scenario, flags, userQuestion = '', mode = 'teach', appMode = 'diagnosis', maintSteps = null }) {
   const q = String(userQuestion || '').toLowerCase();
+
+  if (isEn()) {
+    if (appMode === 'maintenance') {
+      if (q.includes('gap') || q.includes('standard')) {
+        return 'Indication gap standards: 1st traction (C-machine, no trailing protector) = 2±0.5 mm; 2nd traction (D-machine, with 28kN protector) = 4±1.5 mm. Always finish L0 stroke, L0.5 close-fit, and L1 2/4/6mm throw tests before adjusting L4 gap!';
+      }
+      if (q.includes('t6') || q.includes('t7')) {
+        return 'Distinguish T6 vs T7 in 2 steps: (1) Check the 6.5s current curve for the T6 slow-release tail. Missing tail + off-center gap = T6 check pillar blocked. (2) Normal tail + ~110V AC / 0V DC = T7 open-circuit indication loss.';
+      }
+      if (q.includes('force') || q.includes('fy-15k') || q.includes('15mm')) {
+        return 'FY-15K force test: cut start power before inserting the 15 mm block, restore power, then throw forward/reverse via the meter buttons or bottom Electric Throw Console. Rated windows: C 5.0–5.6 kN / D 7.6–8.2 kN.';
+      }
+      if (maintSteps) {
+        if (!maintSteps.safety) return '[Step 1] Click Safety & Radio Confirm to start beacon protection.';
+        if (!maintSteps.cable_box) return '[Step 2] Unlock lids/boxes with the Key and measure indication voltage (42–60V AC / 18–26V DC) using the 287C meter — works even with cutout open!';
+        if (!maintSteps.bolts) return '[Step 3] Use the small hammer to tap-check mounting and hanging-iron bolts; tighten any loose bolt.';
+        if (!maintSteps.stroke_fit) return '[Step 4] Measure L0 opening stroke (C 160±3 mm / D 70±3 mm) and L0.5 close-fit.';
+        if (!maintSteps.gauge_24) return '[Step 5] Insert hammer then click Electric Throw Test: C-machine 2mm lock & 4mm non-lock; D-machine 6mm non-lock.';
+        if (!maintSteps.force_test) return '[Step 6] Run standalone FY-15K force test (power off → insert 15 mm block → power on → throw N/R).';
+        if (!maintSteps.crank_gap) return '[Step 7] Cut power to crank and check rebound, then measure L4 indication gaps with the gap gauge.';
+        if (!maintSteps.lube_clean) return '[Step 8] Oil external slide plates/rods (NO oil on insulation!), lock all lids/boxes, and click Site Cleanup & Lockout.';
+      }
+      return 'All 8 steps complete! Click "Generate Maint. Report" to print your A4 assessment sheet.';
+    }
+    if (q.includes('t6') || q.includes('t7')) {
+      return 'Rule of thumb: inspect the T6 slow-release tail first. Missing T6 tail + reverse gap >2.5 mm indicates T6 (check pillar blocked). Complete T6 tail + ~110V AC / 0V DC indicates T7 open-circuit indication loss.';
+    }
+    if (q.includes('gap')) {
+      return 'Internal-locking ZDJ9 dual gaps must both be 2±0.5 mm (C-machine) in Normal AND Reverse! Throw or scrub to 6.5s Reverse before measuring with the feeler gauge.';
+    }
+    if (!flags.inspectedCurve) return '[Step 1] Click or drag along the 6.5s T1–T6 curve to compare it against the dashed baseline.';
+    if (!flags.safetyConfirmed) return '[Step 2] Click Safety Confirm before unlocking or probing live/moving assemblies.';
+    if (!flags.openedCoverOrExploded) return '[Step 3] Open the lid (with Key) or toggle Explode / X-Ray to inspect internal assemblies.';
+    return '[Step 4] Use the matching virtual tool (287C meter or feeler gauge) to gather evidence, then submit your diagnosis.';
+  }
 
   if (appMode === 'maintenance') {
     if (q.includes('优先级') || q.includes('顺序') || q.includes('开程') || q.includes('假开程') || q.includes('框架') || q.includes('顶铁') || q.includes('三道缝')) {

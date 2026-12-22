@@ -1,3 +1,5 @@
+import { isEn, t } from '../i18n/i18n.js';
+
 /**
  * Virtual 287C True-RMS digital multimeter overlay with 6 selectable ranges:
  * OFF | V~ (AC V) | V= (DC V) | Ohm | Continuity | Diode
@@ -62,19 +64,22 @@ export function createVirtual287CMeter(container, callbacks = {}) {
   const closeBtn = wrap.querySelector('#m287-close');
 
   let currentRange = 'off';
+  let lastPowerLive = true;
+
+  const RANGE_EN = { off: 'Power Off', v_ac: 'AC Voltage', v_dc: 'DC Voltage', ohm: 'Resistance', cont: 'Continuity', diode: 'Diode' };
 
   const setRangeUI = (rangeId) => {
     currentRange = rangeId;
     const spec = RANGES.find((r) => r.id === rangeId) || RANGES[0];
-    rangeNameEl.textContent = `${spec.label} · ${spec.name}`;
+    rangeNameEl.textContent = `${spec.label} · ${isEn() ? RANGE_EN[spec.id] : spec.name}`;
     wrap.querySelectorAll('.m287-range-btn').forEach((b) => {
       b.classList.toggle('is-active', b.dataset.range === rangeId);
     });
     if (rangeId === 'off') {
       lcd.className = 'm287-lcd';
       valEl.textContent = '----';
-      pointTagEl.textContent = '关机';
-      hintEl.textContent = '旋至 V~/V⎓ 测电压，断电后可测 Ω/🔊/→|+';
+      pointTagEl.textContent = t('关机', 'OFF');
+      hintEl.textContent = t('旋至 V~/V⎓ 测电压，断电后可测 Ω/🔊/→|+', 'Select V~/V⎓ for voltage; cut power for Ω/🔊/→|+');
     }
   };
 
@@ -91,13 +96,20 @@ export function createVirtual287CMeter(container, callbacks = {}) {
   });
 
   return {
+    setLang: () => {
+      setRangeUI(currentRange);
+      pwrBadge.textContent = lastPowerLive ? t('⚡ 带电', '⚡ LIVE') : t('🔒 已断电', '🔒 OFF');
+      const jn = wrap.querySelector('.m287-jack-note');
+      if (jn) jn.textContent = t('红/黑表笔已接入', 'Probes connected');
+    },
     show: () => { wrap.hidden = false; },
     hide: () => { wrap.hidden = true; },
     isVisible: () => !wrap.hidden,
     setRange: (r) => setRangeUI(r),
     getRange: () => currentRange,
     setPowerState: (isLive) => {
-      pwrBadge.textContent = isLive ? '⚡ 带电' : '🔒 已断电';
+      lastPowerLive = Boolean(isLive);
+      pwrBadge.textContent = isLive ? t('⚡ 带电', '⚡ LIVE') : t('🔒 已断电', '🔒 OFF');
       pwrBadge.className = `m287-pwr ${isLive ? 'is-live' : 'is-off'}`;
     },
     setReading: ({ pointTag, value, hint, status = 'normal' }) => {

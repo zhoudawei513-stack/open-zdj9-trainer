@@ -19,6 +19,7 @@
   - **每台转辙机各配 1 个独立高仿真 `HZ-12` 电缆终端盒**（`HZ-12 C` / `HZ-12 D`，均含双排 Wago 导轨端子、接地铜排与绿板双电阻/双二极管整流模块）。
 - **独立 `FY-15K` 数显拉压力测力仪**：配备与 **287C 万用表物理完全独立** 的 **`FY-15K` 拉力测试仪**面板（互斥弹出，强制先断电夹入 `15 mm` 障碍物再复电正/反向空转测力，超限可在线标调摩擦压母并核验正反差 `≤0.6 kN` / 首稳差 `≤0.8 kN`）。
 - **双处测表示电（断遮断器仍可测）与右键取出**：安全开关（遮断器）仅断开三相启动电源，表示电在**转辙机内部与 `HZ-12` 电缆盒内部**两处均可测量且无需闭合遮断器；3D 视口**右键点击手摇把或 2/4/6mm 试验锤**即可弹出菜单快速取出。
+- **可选中英双语切换（`中文 / EN`）**：顶栏提供一键语言切换开关（默认简体中文，可选 `?lang=en` 或点击 `EN`），覆盖双模式界面、8 工序作业卡、3D 浮标、曲线标题图例、虚拟仪表/缺口尺/钢直尺/手摇把、电动扳动台与离线数字导师。
 - **独立室内联控电动扳动台与分牵引点安全试验**：日常检修模式配备底部悬浮 **`电动扳动台`** 与左侧栏电动扳动控制，支持常态换位、两步夹锤电动扳动（**第一牵引点 C 机 `2mm` 锁闭 / `4mm` 不锁闭**，**第二牵引点 D 机 `6mm` 不锁闭**）以及 **`15mm` 障碍物正/反向空转测力**（带电机与摩擦打滑音效）。
 - **全高 3D 操作区与 8 工序日常检修卡**：日常检修模式下将 **8 大标准工序作业卡**（含独立 `FY-15K` 拉力测试、`🛢️ 注油壶` 规范注油/禁油红线及 `🧹 工完场清·加锁销点`）移至右侧与数字导师并列，隐藏底部曲线区以最大化中间 3D 视口。
 - **常态关盖 + 3D 电务专用钥匙 + 严格工具门禁**：
@@ -60,6 +61,24 @@ npm run dev       # http://127.0.0.1:5178/
 npm run build     # 生成 dist/（GitHub Pages 部署产物）
 npm run build:offline  # 生成 exports/open-zdj9-trainer-offline.html
 npm run verify    # 脱敏审计 + Playwright 端到端闭环验证
+```
+
+---
+
+## 🌐 English Overview
+
+**Open ZDJ9 3D Trainer** is an open-source, browser-based **Three.js** training simulator for internal-locking ZDJ9 AC electric point machines featuring:
+- **Optional Bilingual UI (`中文 / EN`)**: defaults to Simplified Chinese (`zh-CN`); click `EN` in the top bar (or open with `?lang=en`) to switch the full UI, 3D pins, job card, instruments, curve chart, and offline tutor into English.
+- **Dual-Machine C + D Turnout Digital Twin**: identical-orientation 12-assembly ZDJ9 models with independent `HZ-12` cable boxes — C-machine (1st traction, no trailing protector, `2±0.5 mm` gap) and D-machine (2nd traction, central `28±2 kN` trailing protector, `4±1.5 mm` gap).
+- **Curve Fault Diagnosis Mode**: 6.5s `T1–T6` three-phase current curve linked bidirectionally to 3D mechanics, 4 desensitized fault scenarios (`NORMAL`, `T3–T5 JAM`, `T6 NO TAIL`, `T7 LOSS OF IND`), and virtual 6-range `287C` multimeter.
+- **Routine Maintenance Mode (8 Steps · 100 pts)**: closed-lid default with 3D signal key, strict tool gating, electric switch-throw console (`1st C: 2mm lock / 4mm non-lock`, `2nd D: 6mm non-lock`), standalone `FY-15K` force gauge, bidirectional hand crank, interactive gap/ruler macro overlays, lubrication/cleanup closeout, and printable A4 report.
+
+```bash
+npm install
+npm run dev            # http://127.0.0.1:5178/ (add ?lang=en for English)
+npm run build          # production dist/ bundle
+npm run build:offline  # standalone exports/open-zdj9-trainer-offline.html
+npm run verify         # sanitization audit + Playwright E2E checks
 ```
 
 ---

@@ -1,3 +1,5 @@
+import { t } from '../i18n/i18n.js';
+
 /**
  * Interactive Indication Gap Check Gauge overlay for ZDJ9 routine maintenance.
  * Visually distinguishes the 1st traction point (C-machine, 2±0.5 mm, flat red
@@ -404,6 +406,20 @@ export function createVirtualGapGauge(container, callbacks = {}) {
   wrap.querySelector('#gg-close').addEventListener('click', handleExit);
 
   return {
+    setLang: () => {
+      const setT = (sel, zh, en) => { const el = wrap.querySelector(sel); if (el) el.textContent = t(zh, en); };
+      titleEl.textContent = machine === 'D'
+        ? t('📏 缺口检查尺实测 · 第二牵引点 (D机)', '📏 Gap Gauge · 2nd Traction (D-Mach)')
+        : t('📏 缺口检查尺实测 · 第一牵引点 (C机)', '📏 Gap Gauge · 1st Traction (C-Mach)');
+      setT('[data-gg-machine="C"]', 'C机一牵 (2±0.5)', 'C-Mach 1st (2±0.5)');
+      setT('[data-gg-machine="D"]', 'D机二牵 (4±1.5 · 含挤脱器)', 'D-Mach 2nd (4±1.5 · Protector)');
+      setT('[data-gg-pos="normal"]', '定位 (D)', 'Normal (D)');
+      setT('[data-gg-pos="reverse"]', '反位 (F)', 'Reverse (F)');
+      setT('#gg-btn-snap', '⌖ 贴合匹配片', '⌖ Snap Blade');
+      setT('#gg-btn-confirm', '✓ 确认实测缺口读数', '✓ Confirm Gap');
+      setT('#gg-btn-exit', '↩ 返回总览视角', '↩ Overview');
+      if (btnAdjust) btnAdjust.textContent = t('🔧 执行四步缺口调整 +“3来回→2/4mm→2来回”复核闭环', '🔧 Run 4-Step Gap Adjustment + Re-Check Closure');
+    },
     open: ({
       targetMachine = 'C',
       targetPos = 'normal',

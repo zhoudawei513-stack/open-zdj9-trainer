@@ -1,3 +1,5 @@
+import { t } from '../i18n/i18n.js';
+
 /**
  * Interactive macro 300mm stainless-steel ruler overlay for manually measuring
  * ZDJ9 1st traction (C-machine, 160±3 mm) and 2nd traction (D-machine, 70±3 mm)
@@ -114,6 +116,15 @@ export function createVirtualSteelRuler(container, callbacks = {}) {
   wrap.querySelector('#sr-close').addEventListener('click', handleExit);
 
   return {
+    setLang: () => {
+      const setT = (sel, zh, en) => { const el = wrap.querySelector(sel); if (el) el.textContent = t(zh, en); };
+      titleEl.textContent = activeMachine === 'D'
+        ? t('📐 300mm 钢直尺实测开程 · 第二牵引点 (D机)', '📐 300mm Steel Ruler · 2nd Traction (D-Mach)')
+        : t('📐 300mm 钢直尺实测开程 · 第一牵引点 (C机)', '📐 300mm Steel Ruler · 1st Traction (C-Mach)');
+      setT('#sr-btn-snap', '⌖ 对准尖轨边缘', '⌖ Snap to Blade');
+      setT('#sr-btn-confirm', '✓ 确认开程读数', '✓ Confirm Reading');
+      setT('#sr-btn-exit', '↩ 返回总览视角', '↩ Overview');
+    },
     open: ({ machine = 'C', strokeMm = 160, standard = '160±3 mm', blindMode = false } = {}) => {
       activeMachine = machine === 'D' ? 'D' : 'C';
       trueStrokeMm = Number(strokeMm);

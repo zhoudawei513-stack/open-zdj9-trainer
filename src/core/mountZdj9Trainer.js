@@ -18,6 +18,7 @@ import { createAssessmentEngine } from '../services/assessmentEngine.js';
 import { createMaintenanceEngine } from '../services/maintenanceEngine.js';
 import { createTutorAdapter } from '../services/tutorAdapter.js';
 import { playBoltTapSound, playMeterBeep, playKeyUnlockSound, playThrowSound } from '../services/soundEffects.js';
+import { getLang, setLang as setGlobalLang, isEn, t, translatePointLabel } from '../i18n/i18n.js';
 
 /**
  * Dual-mode embeddable entry point for Open ZDJ9 3D Trainer:
@@ -47,6 +48,10 @@ export function mountZdj9Trainer(container, options = {}) {
         </div>
 
         <div class="trn-topbar-meta">
+          <div class="trn-lang-switch" role="group" aria-label="Language / 语言切换">
+            <button type="button" class="trn-lang-btn is-active" id="trn-lang-zh" data-lang="zh">中文</button>
+            <button type="button" class="trn-lang-btn" id="trn-lang-en" data-lang="en">EN</button>
+          </div>
           <span class="trn-pill-tag trn-pill-cyan" id="trn-pos-pill">当前位姿：定位(D)</span>
           <span class="trn-pill-tag trn-pill-ok" id="trn-signal-pill">信号状态：定位绿灯表示</span>
         </div>
@@ -94,6 +99,9 @@ export function mountZdj9Trainer(container, options = {}) {
   const layoutEl = container.querySelector('.trn-layout');
   const btnModeDiag = container.querySelector('#trn-switch-diagnosis');
   const btnModeMaint = container.querySelector('#trn-switch-maintenance');
+  const btnLangZh = container.querySelector('#trn-lang-zh');
+  const btnLangEn = container.querySelector('#trn-lang-en');
+  const brandSubEl = container.querySelector('.trn-brand-sub');
   const btnTogglePins = container.querySelector('#trn-btn-toggle-pins');
   const hoverBadgeEl = container.querySelector('#trn-hover-badge');
   const liveFeedbackEl = container.querySelector('#trn-live-feedback');
@@ -308,28 +316,30 @@ export function mountZdj9Trainer(container, options = {}) {
 
   const updatePosPill = (pos, moving) => {
     if (moving || (pos >= 0.06 && pos <= 0.90)) {
-      posPill.textContent = '当前位姿：搬动中 (D → F)';
+      posPill.textContent = t('当前位姿：搬动中 (D → F)', 'Pos: Moving (D → F)');
       posPill.className = 'trn-pill-tag trn-pill-warn';
     } else if (pos > 0.90) {
       const isFaultPos = appMode === 'diagnosis' && activeScenario.twinState?.faultPosition === 'reverse';
-      posPill.textContent = isFaultPos ? '当前位姿：反位(F · 故障位)' : '当前位姿：反位(F)';
+      posPill.textContent = isFaultPos
+        ? t('当前位姿：反位(F · 故障位)', 'Pos: Reverse (F · Fault)')
+        : t('当前位姿：反位(F)', 'Pos: Reverse (F)');
       posPill.className = isFaultPos ? 'trn-pill-tag trn-pill-danger' : 'trn-pill-tag trn-pill-cyan';
     } else {
-      posPill.textContent = '当前位姿：定位(D)';
+      posPill.textContent = t('当前位姿：定位(D)', 'Pos: Normal (D)');
       posPill.className = 'trn-pill-tag trn-pill-cyan';
     }
   };
 
   const updateSignalPill = (aspect) => {
-    const offTag = powerState !== 'live' ? ' · 启动电已遮断' : '';
+    const offTag = powerState !== 'live' ? t(' · 启动电已遮断', ' · Start Pwr OFF') : '';
     if (aspect === 'alarm_flash') {
-      signalPill.textContent = `信号状态：失表报警（黄灯频闪）${offTag}`;
+      signalPill.textContent = `${t('信号状态：失表报警（黄灯频闪）', 'Signal: Ind. Lost (Yellow Flash)')}${offTag}`;
       signalPill.className = 'trn-pill-tag trn-pill-danger';
     } else if (aspect === 'moving_yellow') {
-      signalPill.textContent = '信号状态：道岔转换中（黄灯）';
+      signalPill.textContent = t('信号状态：道岔转换中（黄灯）', 'Signal: Moving (Yellow)');
       signalPill.className = 'trn-pill-tag trn-pill-warn';
     } else {
-      signalPill.textContent = `信号状态：锁闭有表示（绿灯）${offTag}`;
+      signalPill.textContent = `${t('信号状态：锁闭有表示（绿灯）', 'Signal: Locked & Ind. (Green)')}${offTag}`;
       signalPill.className = 'trn-pill-tag trn-pill-ok';
     }
   };
@@ -1147,33 +1157,35 @@ export function mountZdj9Trainer(container, options = {}) {
     const shouldShow = appMode === 'maintenance' && !modalBlocking;
     throwBarEl.hidden = !shouldShow;
     const st = maintEngine.getState();
-    const posLabel = cyclePos < 0.06 ? '定位(D)' : (cyclePos > 0.94 ? '反位(F)' : '中间位');
-    let statusTxt = `⚡ 室内联控：${posLabel}`;
-    let mntTxt = `室内联控电动扳动：当前${posLabel}（可随时扳动或配合 2/4/6mm、拉力测力）`;
+    const posLabel = cyclePos < 0.06 ? t('定位(D)', 'Normal(D)') : (cyclePos > 0.94 ? t('反位(F)', 'Reverse(F)') : t('中间位', 'Mid'));
+    let statusTxt = `${t('⚡ 室内联控：', '⚡ Throw: ')}${posLabel}`;
+    let mntTxt = isEn()
+      ? `Electric throw ready: ${posLabel} (free throw, 2/4/6mm test, or force slip)`
+      : `室内联控电动扳动：当前${posLabel}（可随时扳动或配合 2/4/6mm、拉力测力）`;
     let attention = false;
     if (maintThrowAnim.active) {
       statusTxt = maintThrowAnim.kind === 'force'
-        ? `⚡ 测力扳动中 (${maintThrowAnim.forceMachine}机·${maintThrowAnim.forceDir === 'rev' ? 'F→D' : 'D→F'})…`
+        ? t(`⚡ 测力扳动中 (${maintThrowAnim.forceMachine}机·${maintThrowAnim.forceDir === 'rev' ? 'F→D' : 'D→F'})…`, `⚡ Force Throw (${maintThrowAnim.forceMachine}·${maintThrowAnim.forceDir === 'rev' ? 'F→D' : 'D→F'})…`)
         : maintThrowAnim.kind.startsWith('gauge_')
-          ? `⚡ 电动扳动试验 (${maintThrowAnim.gaugeMode})…`
-          : '⚡ 电动转换中…';
+          ? t(`⚡ 电动扳动试验 (${maintThrowAnim.gaugeMode})…`, `⚡ Throw Test (${maintThrowAnim.gaugeMode})…`)
+          : t('⚡ 电动转换中…', '⚡ Throwing…');
       mntTxt = statusTxt;
     } else if (gaugeBlockMode !== 'none' && !gaugeTestExecuted) {
-      const pt = gaugeBlockMode === '6mm' ? '二牵D机' : '一牵C机';
-      statusTxt = `⚖️ 已夹入 ${gaugeBlockMode}(${pt}) → 请点【⚡ 扳动试验】`;
-      mntTxt = `待扳动：${pt}已夹入 ${gaugeBlockMode}，请点【⚡ 联控扳动】或底部【⚡ 扳动试验】`;
+      const pt = gaugeBlockMode === '6mm' ? t('二牵D机', '2nd D') : t('一牵C机', '1st C');
+      statusTxt = t(`⚖️ 已夹入 ${gaugeBlockMode}(${pt}) → 请点【⚡ 扳动试验】`, `⚖️ ${gaugeBlockMode}(${pt}) Inserted → Click Throw Test`);
+      mntTxt = t(`待扳动：${pt}已夹入 ${gaugeBlockMode}，请点【⚡ 联控扳动】或底部【⚡ 扳动试验】`, `Pending: ${gaugeBlockMode}(${pt}) inserted — click Throw Test`);
       attention = true;
     } else if (st?.forceObstacleInserted) {
       const fm = forceMeter.getMachine();
-      statusTxt = `🏋️ 已夹入15mm(${fm}机) → 可扳至反位/定位测力`;
-      mntTxt = `待测力扳动：${fm}机已夹入15mm障碍物，恢复带电后点正/反向扳动即可空转测力`;
+      statusTxt = t(`🏋️ 已夹入15mm(${fm}机) → 可扳至反位/定位测力`, `🏋️ 15mm(${fm}) Ready → Throw N/R to Measure`);
+      mntTxt = t(`待测力扳动：${fm}机已夹入15mm障碍物，恢复带电后点正/反向扳动即可空转测力`, `Force ready: 15mm block in ${fm} — throw N/R while powered`);
       attention = powerState === 'live';
     } else if (powerState !== 'live') {
-      statusTxt = '🔒 启动电已遮断（无法电动扳动）';
-      mntTxt = '遮断器断开启动电，电动扳动已锁定；恢复后可扳动试验';
+      statusTxt = t('🔒 启动电已遮断（无法电动扳动）', '🔒 Start Power OFF (Throw Locked)');
+      mntTxt = t('遮断器断开启动电，电动扳动已锁定；恢复后可扳动试验', 'Cutout open: electric throw locked until restored');
     } else if (crankInserted) {
-      statusTxt = '🔄 手摇把已插入（禁止电动扳动）';
-      mntTxt = '手摇把在机内，须先拔出手摇把后方可电动扳动';
+      statusTxt = t('🔄 手摇把已插入（禁止电动扳动）', '🔄 Hand Crank Inserted (Throw Locked)');
+      mntTxt = t('手摇把在机内，须先拔出手摇把后方可电动扳动', 'Remove hand crank before electric throw');
     }
     if (vpThrowStatusEl) vpThrowStatusEl.textContent = statusTxt;
     if (vpBtnThrowTest) vpBtnThrowTest.classList.toggle('is-attention', attention);
@@ -1759,9 +1771,48 @@ export function mountZdj9Trainer(container, options = {}) {
     maintUI.setHintsHiddenActive(hintsHidden);
     if (btnTogglePins) {
       btnTogglePins.classList.toggle('is-active', !hintsHidden);
-      btnTogglePins.textContent = hintsHidden ? '🏷 显示词条' : '🙈 隐藏词条';
+      btnTogglePins.textContent = hintsHidden
+        ? t('🏷 显示词条', '🏷 Show Pins')
+        : t('🙈 隐藏词条', '🙈 Hide Pins');
     }
   };
+
+  function applyLanguage(nextLang) {
+    const lang = setGlobalLang(nextLang);
+    const en = lang === 'en';
+    if (btnLangZh) btnLangZh.classList.toggle('is-active', !en);
+    if (btnLangEn) btnLangEn.classList.toggle('is-active', en);
+    if (brandSubEl) {
+      brandSubEl.textContent = en
+        ? '3D ZDJ9 Disassembly · T1–T6 Curve Diagnosis & Routine Maintenance Trainer'
+        : (options.subtitle || '内锁闭转辙机三维拆解 · 曲线诊断 & 日常检修双模式实训平台');
+    }
+    btnModeDiag.textContent = en ? '📈 Curve Diagnosis' : '📈 曲线诊断模式';
+    btnModeMaint.textContent = en ? '🛠️ Routine Maintenance' : '🛠️ 日常检修模式';
+    if (vpBtnThrowNormal) vpBtnThrowNormal.textContent = en ? '⬅ Normal(D)' : '⬅ 扳至定位(D)';
+    if (vpBtnThrowTest) vpBtnThrowTest.textContent = en ? '⚡ Throw Test' : '⚡ 扳动试验';
+    if (vpBtnThrowReverse) vpBtnThrowReverse.textContent = en ? 'Reverse(F) ➡' : '扳至反位(F) ➡';
+    setHintsHidden(hintsHidden);
+    cockpit.setLang(lang);
+    maintUI.setLang(lang);
+    tutor.setLang(lang);
+    chart.setLang(lang);
+    meter.setLang(lang);
+    forceMeter.setLang(lang);
+    gapGauge.setLang(lang);
+    steelRuler.setLang(lang);
+    handCrank.setLang(lang);
+    evalSheet.setLang(lang);
+    applySignalForCycle(cyclePos, false);
+    syncMaintSteps();
+    syncThrowBarUI();
+    tutor.appendSystem(en
+      ? 'Switched to English (EN). Click 中文 anytime to switch back.'
+      : '已切换回简体中文（默认）。随时可点击右上角 EN 切换双语。');
+  }
+
+  if (btnLangZh) btnLangZh.addEventListener('click', () => applyLanguage('zh'));
+  if (btnLangEn) btnLangEn.addEventListener('click', () => applyLanguage('en'));
 
   const setBlindCardMode = (on) => {
     blindCardMode = Boolean(on);
@@ -2028,7 +2079,7 @@ export function mountZdj9Trainer(container, options = {}) {
           if (hoverBadgeEl && meta && !blindCardMode) {
             hoverBadgeEl.hidden = false;
             hoverBadgeEl.className = 'trn-vp-hover-badge is-valid';
-            hoverBadgeEl.textContent = `✓ [${MAINT_TOOL_LABELS[activeMaintTool]}] ${meta.label}`;
+            hoverBadgeEl.textContent = `✓ [${MAINT_TOOL_LABELS[activeMaintTool]}] ${translatePointLabel(pid, meta.label)}`;
           }
         } else {
           bench.setHoverHighlight(null, 'none');
@@ -2036,7 +2087,7 @@ export function mountZdj9Trainer(container, options = {}) {
           if (hoverBadgeEl && meta && !blindCardMode) {
             hoverBadgeEl.hidden = false;
             hoverBadgeEl.className = 'trn-vp-hover-badge is-locked';
-            hoverBadgeEl.textContent = `${gate.reason} · ${meta.label}`;
+            hoverBadgeEl.textContent = `${gate.reason} · ${translatePointLabel(pid, meta.label)}`;
           }
         }
         return;
@@ -2302,6 +2353,7 @@ export function mountZdj9Trainer(container, options = {}) {
   setBlindCardMode(false);
   maintUI.setVisible(false);
   loadScenario(options.initialScenarioId || SCENARIOS[0].scenarioId);
+  if ((options.lang || getLang()) === 'en') applyLanguage('en');
   animate();
 
   const getMaintPointClientPos = (pointId) => {
@@ -2319,6 +2371,8 @@ export function mountZdj9Trainer(container, options = {}) {
   return {
     switchAppMode,
     getAppMode: () => appMode,
+    setLang: applyLanguage,
+    getLang,
     loadScenario,
     loadMaintenanceScenario,
     flyToPreset,
